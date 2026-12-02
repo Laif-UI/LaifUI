@@ -1,0 +1,47 @@
+## Interface: 120005, 120105, 120107
+## Title: |cff00ccffLaif UI|r
+## Category: |cff00ccffLaif|r UI
+## Notes: Laif's interface customizations. Settings: /laifui
+## Author: Laif
+## Version: 1.20.7
+## SavedVariables: LaifUIDB
+## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\lib.xml
+
+Locales\enUS.lua
+Pages.lua
+Core.lua
+Modules\ErrorLog.lua
+Modules\DamageMeterReskin.lua
+Modules\ChatReskin.lua
+Modules\DarkTheme.lua
+Modules\TooltipStyle.lua
+Modules\ActionBarText.lua
+Modules\BagItemInfo.lua
+Modules\AutoSellJunk.lua
+Modules\PlayerFramePvP.lua
+Modules\PersonalResourceDisplay.lua
+Modules\NameplateStacking.lua
+Modules\CooldownDisplay.lua
+Modules\ChannelTicks.lua
+Modules\CursorCrosshair.lua
+Modules\SpellHistory.lua
+Modules\ClassReminders.lua
+Modules\DebuffBlacklist.lua
+Modules\QueueTimer.lua
+Modules\KeyTimer.lua
+Modules\GroupFinderInfo.lua
+Modules\DungeonTeleports.lua
+Modules\CharacterPanel.lua
+Modules\Consumables\Data.lua
+Modules\Consumables\Spells.lua
+Modules\Consumables\Consumables.lua
+Modules\Consumables\Options.lua
+Modules\ProfessionKnowledge\Data.lua
+Modules\ProfessionKnowledge\MapPins.lua
+Modules\ProfessionKnowledge\Panel.lua
+Modules\ProfessionKnowledge\ProfessionKnowledge.lua

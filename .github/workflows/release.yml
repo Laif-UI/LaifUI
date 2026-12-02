@@ -1,0 +1,24 @@
+# Builds LaifUI.zip and publishes a GitHub release for every version tag (v1.2.3).
+# WowUp reads these releases (private repo: needs a GitHub token in WowUp).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Package and release
+        uses: BigWigsMods/packager@v2
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
