@@ -36,6 +36,21 @@ function LaifUI.UpgradeTrackLetter(text)
   return name and (name:match("^[%z\1-\127\194-\244][\128-\191]*") or name)
 end
 
+-- PvP gear: its tooltip line "Equip: Increases item level to a minimum of 331 in Arenas,
+-- Battlegrounds, and War Mode." (PVP_ITEM_LEVEL_TOOLTIP). Returns the PvP item level.
+local PVP_PATTERN
+do
+  local fmt = PVP_ITEM_LEVEL_TOOLTIP
+  if type(fmt) == "string" and fmt:find("%%d") then
+    PVP_PATTERN = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%d", "(%%d+)")
+  end
+end
+
+function LaifUI.PvPItemLevel(text)
+  if not PVP_PATTERN or type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+  return tonumber(text:match(PVP_PATTERN))
+end
+
 -- Track letter -> item quality whose color it gets, lowest to highest track:
 -- Explorer (de: Forscher) grey, Adventurer white, Veteran green, Champion blue,
 -- Hero (de: Held) purple, Myth (de: Mythos) orange.
@@ -46,6 +61,13 @@ function LaifUI.UpgradeTrackColor(letter)
   local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
   if color then return color.r, color.g, color.b end
   return 0.85, 0.85, 0.85
+end
+
+-- Text for the track position: the track letter (colored via UpgradeTrackColor), on
+-- PvP gear with a red "PvP" on a line above it (room for the item level on the right).
+function LaifUI.TrackText(track, pvp)
+  if not pvp then return track end
+  return track and ("|cffff4040PvP|r\n" .. track) or "|cffff4040PvP|r"
 end
 
 -- Crafted gear has no upgrade track; instead its crafting rank as Blizzard's quality

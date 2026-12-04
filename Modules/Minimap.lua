@@ -15,12 +15,24 @@ local L = ns.L
 
 local MODULE = "minimapLayout"  -- not "minimap": LaifUIDB.minimap is the minimap button position
 local SCALE = 1.1
-local COORDS_OFFSET = 14     -- coordinates: px above the map's bottom edge
+local COORDS_OFFSET = 12     -- coordinates: px above the map's bottom edge
 local ZONE_OFFSET = -20      -- zone name: px below the map's top edge
 local MAP_TOP = -5           -- map: px below the top of the minimap area (Blizzard: -30)
 local CORNER_GAP = 2         -- calendar / tracking: gap between the two icons in the top right corner
 local FONT_SIZE = 10         -- coordinates
-local ZONE_FONT_SIZE = 14    -- zone name
+local ZONE_FONT_SIZE = 12    -- zone name
+local ZONE_WIDTH = 180       -- zone name: room for the difficulty after it (Blizzard: 130)
+local CLOCK_OFFSET = 3       -- clock: px above the middle of the calendar
+
+-- Instance difficulty (GetInstanceInfo difficultyID) -> short text after the zone name.
+local DIFFICULTY = {
+  [1] = "N", [3] = "N", [4] = "N", [14] = "N",          -- normal dungeon / raid (incl. legacy 10 / 25)
+  [2] = "HC", [5] = "HC", [6] = "HC", [15] = "HC",      -- heroic
+  [16] = "M", [23] = "M",                               -- mythic raid / dungeon
+  [8] = "M+",                                           -- mythic keystone
+  [7] = "LFR", [17] = "LFR",                            -- raid finder
+  [24] = "TW", [33] = "TW",                             -- timewalking
+}
 
 local enabled = false
 local original = {}          -- [frame] = { points, scale, level, height }
@@ -88,6 +100,38 @@ local function Frames()
   return cluster, container, container.PlayerCoords or cluster.PlayerCoords
 end
 
+-- Zone name + difficulty, e.g. "Liberation of Undermine (HC)". Blizzard sets the zone
+-- name in Minimap_Update (post-hooked); without our option its text stays untouched.
+local function DifficultyTag()
+  if not IsInInstance() then return nil end
+  local _, _, difficultyID = GetInstanceInfo()
+  if difficultyID == nil or (issecretvalue and issecretvalue(difficultyID)) then return nil end
+  local tag = DIFFICULTY[difficultyID]
+  if difficultyID == 8 and C_ChallengeMode and C_ChallengeMode.GetActiveKeystoneInfo then
+    local level = C_ChallengeMode.GetActiveKeystoneInfo()
+    if type(level) == "number" and not (issecretvalue and issecretvalue(level)) and level > 0 then
+      tag = "M+" .. level
+    end
+  end
+  return tag
+end
+
+local zoneTagged = false
+local function UpdateZoneText()
+  if not MinimapZoneText then return end
+  local tag = Opt("difficulty") and DifficultyTag()
+  if tag then
+    local zone = GetMinimapZoneText()
+    if type(zone) == "string" and not (issecretvalue and issecretvalue(zone)) then
+      MinimapZoneText:SetText(zone .. " (" .. tag .. ")")
+      zoneTagged = true
+    end
+  elseif zoneTagged then
+    zoneTagged = false
+    MinimapZoneText:SetText(GetMinimapZoneText())
+  end
+end
+
 local function DoLayout()
   local cluster, container, coords = Frames()
   if not cluster then return end
@@ -139,13 +183,14 @@ local function DoLayout()
       MinimapZoneText:SetPoint("CENTER", zone, "CENTER")
       MinimapZoneText:SetJustifyH("CENTER")
       MinimapZoneText:SetHeight(ZONE_FONT_SIZE + 4)  -- Blizzard's 12 px would cut the larger font
+      MinimapZoneText:SetWidth(ZONE_WIDTH)
     end
     -- Top right corner of the map's square: calendar, tracking below it, mail / crafting
     -- order below that; the clock left of the calendar, styled like the coordinates.
     Place(calendar, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
     Place(tracking, scale, "TOPRIGHT", calendar, "BOTTOMRIGHT", -1, -CORNER_GAP)
     Place(cluster.IndicatorFrame, scale, "TOPRIGHT", tracking, "BOTTOMRIGHT", 1, -CORNER_GAP)
-    Place(TimeManagerClockButton, scale, "RIGHT", calendar, "LEFT", 0, 0)
+    Place(TimeManagerClockButton, scale, "RIGHT", calendar, "LEFT", 0, CLOCK_OFFSET)
     -- Addon compartment: gone (invisible and not clickable).
     if AddonCompartmentFrame then
       AddonCompartmentFrame:SetAlpha(0)
@@ -165,8 +210,14 @@ local function DoLayout()
       for _, p in ipairs(zoneTextPoints) do MinimapZoneText:SetPoint(unpack(p)) end
       MinimapZoneText:SetJustifyH("LEFT")
       MinimapZoneText:SetHeight(12)
+      MinimapZoneText:SetWidth(130)
     end
   end
+  -- Difficulty banner: invisible, the difficulty follows the zone name instead.
+  if cluster.InstanceDifficulty then
+    cluster.InstanceDifficulty:SetAlpha(Opt("difficulty") and 0 or 1)
+  end
+  UpdateZoneText()
   Outline(MinimapZoneText, header, ZONE_FONT_SIZE)
   Outline(TimeManagerClockTicker, header, FONT_SIZE)
 end
@@ -197,6 +248,13 @@ local function Install()
   if MiniMapIndicatorFrame_UpdatePosition then
     hooksecurefunc("MiniMapIndicatorFrame_UpdatePosition", function() if touched then Layout() end end)
   end
+  -- Zone name: Blizzard rewrites it on zone changes; difficulty / key start change the tag.
+  if Minimap_Update then hooksecurefunc("Minimap_Update", UpdateZoneText) end
+  local events = CreateFrame("Frame")
+  for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_DIFFICULTY_CHANGED", "CHALLENGE_MODE_START", "ZONE_CHANGED_NEW_AREA" }) do
+    pcall(events.RegisterEvent, events, event)
+  end
+  events:SetScript("OnEvent", function() C_Timer.After(0, UpdateZoneText) end)
 end
 
 local function Apply(isEnabled)
@@ -230,6 +288,7 @@ LaifUI.RegisterModule({
   options  = {
     { key = "coords", label = L["MM_OPT_COORDS"], tooltip = L["MM_OPT_COORDS_TIP"], default = true },
     { key = "header", label = L["MM_OPT_HEADER"], tooltip = L["MM_OPT_HEADER_TIP"], default = true },
+    { key = "difficulty", label = L["MM_OPT_DIFFICULTY"], tooltip = L["MM_OPT_DIFFICULTY_TIP"], default = true },
     { key = "scale",  label = L["MM_OPT_SCALE"],  tooltip = L["MM_OPT_SCALE_TIP"],  default = false },
   },
   OnOptionChanged = function() if touched then Layout() end end,

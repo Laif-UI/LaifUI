@@ -67,6 +67,7 @@ local function ReadTooltip(bag, slot, link, isBound)
         result.bind = BIND_LINES[text]
       end
       if not result.track then result.track = LaifUI.UpgradeTrackLetter(text) end
+      if not result.pvp and LaifUI.PvPItemLevel(text) then result.pvp = true end
     end
   end
   if cacheSize > 1000 then wipe(tooltipCache) cacheSize = 0 end
@@ -158,7 +159,7 @@ local function UpdateButton(button, bag, slot)
   local link = info and info.hyperlink
   if not link or IsSecret(link) then return ClearOverlay(button) end
 
-  local levelText, levelColor, bindText, trackText
+  local levelText, levelColor, bindText, trackText, trackLetter
 
   local keystone = Opt("keystone") and KeystoneLevel(link)
   if keystone then
@@ -181,7 +182,10 @@ local function UpdateButton(button, bag, slot)
     if (Opt("bind") and not info.isBound) or (isGear and Opt("upgradeTrack")) then
       local tip = ReadTooltip(bag, slot, link, info.isBound)
       if Opt("bind") then bindText = tip.bind end
-      if isGear and Opt("upgradeTrack") then trackText = tip.track end
+      if isGear and Opt("upgradeTrack") then
+        trackLetter = tip.track
+        trackText = LaifUI.TrackText(tip.track, tip.pvp)
+      end
     end
     if isGear and Opt("upgradeTrack") and not trackText then
       trackText = LaifUI.CraftedQualityMarkup(link, 14)
@@ -197,7 +201,7 @@ local function UpdateButton(button, bag, slot)
   if keystone then overlay.bind:SetTextColor(1, 0.82, 0.2)
   else overlay.bind:SetTextColor(0.3, 0.85, 1) end
   overlay.track:SetText(trackText or "")
-  overlay.track:SetTextColor(LaifUI.UpgradeTrackColor(trackText))
+  overlay.track:SetTextColor(LaifUI.UpgradeTrackColor(trackLetter))
   overlay:Show()
 end
 

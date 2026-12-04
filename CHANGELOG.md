@@ -1,5 +1,14 @@
 # Laif UI
 
+## 1.23.0 (2026-12-04)
+
+Changes:
+- Bags / Character Panel: PvP gear is marked with a red "PvP" above the upgrade track
+  letter.
+- Minimap: the instance difficulty banner is hidden; the difficulty follows the zone
+  name instead, e.g. "(HC)", "(M)", "(M+12)", "(LFR)" (option). Zone name smaller,
+  clock a bit higher, coordinates a bit lower.
+
 ## 1.22.0 (2026-12-04)
 
 New module:

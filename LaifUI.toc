@@ -3,7 +3,7 @@
 ## Category: |cff00ccffLaif|r UI
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Author: Laif
-## Version: 1.22.0
+## Version: 1.23.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 

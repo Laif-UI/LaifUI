@@ -182,6 +182,7 @@ local function ScanItem(unit, slot, link)
     elseif text then
       local track = not data.track and LaifUI.UpgradeTrackLetter(text)
       if track then data.track = track end
+      if not data.pvp and LaifUI.PvPItemLevel(text) then data.pvp = true end
       local enchant = not track and not data.enchant and text:match(ENCHANT_PATTERN)
       if enchant then
         local _, colored = enchant:match("|cn(.-):(.*)|r")
@@ -343,7 +344,8 @@ local function UpdateSlot(button, unit)
   else
     d.ilvl:SetText("")
   end
-  d.track:SetText(Opt("upgradeTrack") and (data.track or LaifUI.CraftedQualityMarkup(link, 16)) or "")
+  local track = LaifUI.TrackText(data.track, data.pvp)
+  d.track:SetText(Opt("upgradeTrack") and (track or LaifUI.CraftedQualityMarkup(link, 16)) or "")
   d.track:SetTextColor(LaifUI.UpgradeTrackColor(data.track))
 
   local level = UnitLevel(unit)
