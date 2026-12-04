@@ -3,8 +3,8 @@
 ## Category: |cff00ccffLaif|r UI
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Author: Laif
-## Version: 1.20.7
-## SavedVariables: LaifUIDB
+## Version: 1.21.0
+## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
 Libs\LibStub\LibStub.lua
@@ -18,11 +18,13 @@ Core.lua
 Modules\ErrorLog.lua
 Modules\DamageMeterReskin.lua
 Modules\ChatReskin.lua
+Modules\ChatCopy.lua
 Modules\DarkTheme.lua
 Modules\TooltipStyle.lua
 Modules\ActionBarText.lua
 Modules\BagItemInfo.lua
 Modules\AutoSellJunk.lua
+Modules\AutoRepair.lua
 Modules\PlayerFramePvP.lua
 Modules\PersonalResourceDisplay.lua
 Modules\NameplateStacking.lua
@@ -36,6 +38,7 @@ Modules\QueueTimer.lua
 Modules\KeyTimer.lua
 Modules\GroupFinderInfo.lua
 Modules\DungeonTeleports.lua
+Modules\MythicPlusHelper.lua
 Modules\CharacterPanel.lua
 Modules\Consumables\Data.lua
 Modules\Consumables\Spells.lua

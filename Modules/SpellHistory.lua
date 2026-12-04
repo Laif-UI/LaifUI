@@ -164,6 +164,8 @@ holder:SetScript("OnUpdate", function(self, elapsed)
   if #active == 0 and not unlocked then self:Hide() end
 end)
 
+local QUESTION_MARK = 134400   -- INV_Misc_QuestionMark: hidden helper spells have no real icon
+
 local function Wanted(spellID)
   if BLACKLIST[spellID] or Ignored()[spellID] then return false end
   if Get("combatOnly") and not (InCombatLockdown() or UnitAffectingCombat("player")) then return false end
@@ -187,8 +189,12 @@ events:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
   if castGUID and castGUID == lastGUID then return end   -- the same cast reported twice
   lastGUID = castGUID
   if not Wanted(spellID) then return end
-  local texture = C_Spell.GetSpellTexture(spellID)
-  if texture then Push(texture) end
+  -- Triggered helper spells (procs, passives, server-side effects) also fire
+  -- UNIT_SPELLCAST_SUCCEEDED: skip passives and spells without name or real icon.
+  local info = C_Spell.GetSpellInfo(spellID)
+  if not (info and info.name and info.iconID) or info.iconID == QUESTION_MARK then return end
+  if C_Spell.IsSpellPassive(spellID) then return end
+  Push(info.iconID)
 end)
 
 -------------------------------------------------------------------------------
@@ -215,7 +221,7 @@ local function SetUnlocked(on)
     holder:SetBackdropBorderColor(0, 0.8, 1, 0.8)
     holder.label:SetText(L["SH_DRAG"])
     holder.label:Show()
-    for i = Get("count"), 1, -1 do Push(SAMPLE_ICONS[i] or 134400, true) end
+    for i = Get("count"), 1, -1 do Push(SAMPLE_ICONS[i] or QUESTION_MARK, true) end
     for _, entry in ipairs(active) do entry.pos, entry.born = entry.target, GetTime() end
     holder:Show()
   else

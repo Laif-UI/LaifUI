@@ -30,7 +30,7 @@ local DEFAULTS = {
   useSpells = true, useHealthstones = true, healthstoneLast = false,
   usePotions = true, weakestPotionFirst = false, useDelight = true,
   witheringPotion = false, witheringDreams = false, injector = false, soulburn = false,
-  stopCast = false, cdReset = false,
+  stopCast = false, cdReset = true,
   -- LaifMana
   useManaSpells = true, useManaGems = true, skipGemOnCooldown = false,
   includeRejuvenation = true, weakestManaPotionFirst = false,
@@ -381,20 +381,6 @@ local function ResetArg(seconds)
   return seconds and ("combat/" .. math.floor(seconds)) or "combat"
 end
 
--- Another Warlock in the party / raid (not you: you make your own stones).
-local function WarlockInGroup()
-  if not IsInGroup() then return false end
-  local prefix = IsInRaid() and "raid" or "party"
-  for i = 1, GetNumGroupMembers() do
-    local unit = prefix .. i
-    if UnitExists(unit) and not UnitIsUnit(unit, "player") then
-      local _, class = UnitClass(unit)
-      if class == "WARLOCK" then return true end
-    end
-  end
-  return false
-end
-
 local function IsHealthstone(id)
   return id == D.items.healthstone.id or id == D.items.demonicHealthstone.id
 end
@@ -454,13 +440,6 @@ function C.BuildHealMacro()
     end
   end
   if Get("useHealthstones") and Get("healthstoneLast") then AddHealthstones() end
-  -- No stone yet, but a Warlock in the group may hand some out mid-fight (macros can't
-  -- change in combat): keep the Healthstone at the very end, where it blocks nothing.
-  if Get("useHealthstones") and Count(D.items.healthstone) == 0 and Count(D.items.demonicHealthstone) == 0
-    and WarlockInGroup() then
-    items[#items + 1] = "item:" .. D.items.healthstone.id
-    preview[#preview + 1] = string.format(L["CON_STONE_FROM_WARLOCK"], ns.ItemDisplayName(D.items.healthstone))
-  end
 
   -- castsequence entries: spells first, then items
   local seq = {}
@@ -722,7 +701,6 @@ local HANDLERS = {
   PLAYER_LEVEL_UP             = C.RequestUpdate,
   PLAYER_LEVEL_CHANGED        = C.RequestUpdate,
   UNIT_PET                    = C.RequestUpdate,
-  GROUP_ROSTER_UPDATE         = C.RequestUpdate,
   PLAYER_EQUIPMENT_CHANGED    = OnEquipmentChanged,
   BAG_UPDATE_COOLDOWN         = C.RequestUpdate,
   UNIT_AURA                   = OnBuffEvent,
@@ -743,7 +721,6 @@ local ALWAYS = {
   "BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "TRAIT_CONFIG_UPDATED",
   "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED",
   "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED", "PLAYER_REGEN_ENABLED",
-  "GROUP_ROSTER_UPDATE",
 }
 
 local function SafeRegister(event, unit)

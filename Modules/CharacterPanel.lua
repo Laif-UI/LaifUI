@@ -180,7 +180,9 @@ local function ScanItem(unit, slot, link)
       data.sockets[#data.sockets + 1] = line.gemIcon
         or ("Interface\\ItemSocketingFrame\\UI-EmptySocket-" .. (line.socketType or "Prismatic"))
     elseif text then
-      local enchant = not data.enchant and text:match(ENCHANT_PATTERN)
+      local track = not data.track and LaifUI.UpgradeTrackLetter(text)
+      if track then data.track = track end
+      local enchant = not track and not data.enchant and text:match(ENCHANT_PATTERN)
       if enchant then
         local _, colored = enchant:match("|cn(.-):(.*)|r")
         local plain, atlas = enchant:match("(.*)%s*|A:(.-):20:20|a")
@@ -218,6 +220,10 @@ local function CreateDisplay(button)
   d.invalid:SetAtlas("common-icon-redx")
   d.invalid:SetSize(button:GetWidth() * 0.8, button:GetHeight() * 0.8)
   d.invalid:Hide()
+  -- Upgrade track letter on the item icon, bottom left (as in the bags).
+  d.track = button:CreateFontString(nil, "OVERLAY", nil, 7)
+  d.track:SetFont(STANDARD_TEXT_FONT, 10, "OUTLINE")
+  d.track:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
 
   d.durability = CreateFrame("StatusBar", nil, d)
   d.durability:SetMinMaxValues(0, 1)
@@ -279,6 +285,7 @@ end
 local function ClearDisplay(button, d)
   d.ilvl:SetText("")
   d.enchant:SetText("")
+  d.track:SetText("")
   for i = 1, NUM_SOCKETS do d.sockets[i]:Hide() end
   d.invalid:Hide()
   d.durability:Hide()
@@ -336,6 +343,8 @@ local function UpdateSlot(button, unit)
   else
     d.ilvl:SetText("")
   end
+  d.track:SetText(Opt("upgradeTrack") and (data.track or LaifUI.CraftedQualityMarkup(link, 16)) or "")
+  d.track:SetTextColor(LaifUI.UpgradeTrackColor(data.track))
 
   local level = UnitLevel(unit)
   local expansion = GetExpansionForLevel(level)
@@ -462,6 +471,16 @@ local function UpdateInspectItemLevel()
   frame.LaifUIItemLevel:SetFormattedText("|cff%s%d|r", color, ilvl)
 end
 
+local inspectLevelScheduled = false
+local function ScheduleInspectItemLevel()
+  if inspectLevelScheduled then return end
+  inspectLevelScheduled = true
+  C_Timer.After(0, function()
+    inspectLevelScheduled = false
+    UpdateInspectItemLevel()
+  end)
+end
+
 local inspectHooked = false
 local function HookInspect()
   if inspectHooked or not InspectPaperDollItemSlotButton_Update then return end
@@ -472,8 +491,10 @@ local function HookInspect()
     elseif displays[button] then
       ClearDisplay(button, displays[button])
     end
+    -- InspectPaperDollFrame_SetLevel no longer exists in 12.x: refresh the
+    -- item level once after the inspect slots refresh instead.
+    ScheduleInspectItemLevel()
   end)
-  hooksecurefunc("InspectPaperDollFrame_SetLevel", UpdateInspectItemLevel)
 end
 
 -------------------------------------------------------------------------------
@@ -541,6 +562,7 @@ LaifUI.RegisterModule({
   default   = true,
   options   = {
     { key = "itemLevel",  label = L["CP_OPT_ILVL"],      tooltip = L["CP_OPT_ILVL_TIP"],      default = true },
+    { key = "upgradeTrack", label = L["CP_OPT_TRACK"],   tooltip = L["CP_OPT_TRACK_TIP"],     default = true },
     { key = "enchants",   label = L["CP_OPT_ENCHANTS"],  tooltip = L["CP_OPT_ENCHANTS_TIP"],  default = true },
     { key = "sockets",    label = L["CP_OPT_SOCKETS"],   tooltip = L["CP_OPT_SOCKETS_TIP"],   default = true },
     { key = "durability", label = L["CP_OPT_DURABILITY"], tooltip = L["CP_OPT_DURABILITY_TIP"], default = true },

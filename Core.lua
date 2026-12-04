@@ -18,6 +18,88 @@ function LaifUI.Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
 end
 
+-- Upgrade track of gear from a tooltip line ("Upgrade Level: Hero 2/6") as its first
+-- letter ("H"), or nil when the line is something else.
+local TRACK_PATTERN
+do
+  local fmt = ITEM_UPGRADE_TOOLTIP_FORMAT_STRING
+  if type(fmt) == "string" and fmt:find("%%s") then
+    TRACK_PATTERN = "^" .. fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
+      :gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)") .. "$"
+  end
+end
+
+function LaifUI.UpgradeTrackLetter(text)
+  if not TRACK_PATTERN or type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return nil end
+  local name = text:match(TRACK_PATTERN)
+  -- First letter, UTF-8 safe.
+  return name and (name:match("^[%z\1-\127\194-\244][\128-\191]*") or name)
+end
+
+-- Track letter -> item quality whose color it gets, lowest to highest track:
+-- Explorer (de: Forscher) grey, Adventurer white, Veteran green, Champion blue,
+-- Hero (de: Held) purple, Myth (de: Mythos) orange.
+local TRACK_QUALITY = { E = 0, F = 0, A = 1, V = 2, C = 3, H = 4, M = 5 }
+
+function LaifUI.UpgradeTrackColor(letter)
+  local quality = letter and TRACK_QUALITY[letter]
+  local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+  if color then return color.r, color.g, color.b end
+  return 0.85, 0.85, 0.85
+end
+
+-- Crafted gear has no upgrade track; instead its crafting rank as Blizzard's quality
+-- icon (inline texture markup), or nil for items that are not crafted.
+function LaifUI.CraftedQualityMarkup(link, size)
+  if type(link) ~= "string" or (issecretvalue and issecretvalue(link)) then return nil end
+  local GetQuality = C_TradeSkillUI and C_TradeSkillUI.GetItemCraftedQualityByItemInfo
+  local ok, quality = pcall(GetQuality or nop, link)
+  if not ok or type(quality) ~= "number" or quality < 1 then return nil end
+  local atlas = C_Texture.GetCraftingReagentQualityChatIcon and C_Texture.GetCraftingReagentQualityChatIcon(quality)
+  if not (atlas and C_Texture.GetAtlasInfo(atlas)) then
+    atlas = "Professions-ChatIcon-Quality-Tier" .. quality
+    if not C_Texture.GetAtlasInfo(atlas) then return nil end
+  end
+  size = size or 14
+  return "|A:" .. atlas .. ":" .. size .. ":" .. size .. "|a"
+end
+
+-- Thin border of four edge textures. Use this instead of BackdropTemplate on
+-- frames attached to Blizzard frames: Backdrop does arithmetic with the frame's
+-- size in Lua on every resize, which errors when that size is a secret value.
+-- Textures anchored to the frame's edges need no size in Lua at all.
+LaifUIBorderMixin = {}
+
+function LaifUIBorderMixin:SetBorderSize(size)
+  self.edges.top:SetHeight(size)
+  self.edges.bottom:SetHeight(size)
+  self.edges.left:SetWidth(size)
+  self.edges.right:SetWidth(size)
+end
+function LaifUIBorderMixin:SetBorderColor(r, g, b, a)
+  for _, tex in pairs(self.edges) do tex:SetColorTexture(r, g, b, a or 1) end
+end
+
+local function Edge(f, p1, p2)
+  local t = f:CreateTexture(nil, "BORDER")
+  t:SetPoint(p1)
+  t:SetPoint(p2)
+  return t
+end
+
+function LaifUI.CreateBorder(parent, size)
+  local f = Mixin(CreateFrame("Frame", nil, parent), LaifUIBorderMixin)
+  f.edges = {
+    top = Edge(f, "TOPLEFT", "TOPRIGHT"),
+    bottom = Edge(f, "BOTTOMLEFT", "BOTTOMRIGHT"),
+    left = Edge(f, "TOPLEFT", "BOTTOMLEFT"),
+    right = Edge(f, "TOPRIGHT", "BOTTOMRIGHT"),
+  }
+  f:SetBorderSize(size or 1)
+  f:SetBorderColor(0, 0, 0, 1)
+  return f
+end
+
 -------------------------------------------------------------------------------
 -- Module API
 -------------------------------------------------------------------------------

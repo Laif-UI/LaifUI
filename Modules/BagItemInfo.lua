@@ -51,21 +51,6 @@ AddBindLine(ITEM_ACCOUNTBOUND_UNTIL_EQUIP, "WuE")
 AddBindLine(ITEM_BIND_TO_ACCOUNT_UNTIL_EQUIP, "WuE")
 AddBindLine(ITEM_BIND_TO_BNETACCOUNT_UNTIL_EQUIP, "WuE")
 
--- "Upgrade Level: %s %d/%d" -> pattern capturing track name, rank and max rank.
-local TRACK_PATTERN
-do
-  local fmt = ITEM_UPGRADE_TOOLTIP_FORMAT_STRING
-  if type(fmt) == "string" and fmt:find("%%s") then
-    TRACK_PATTERN = "^" .. fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")
-      :gsub("%%s", "(.-)"):gsub("%%d", "(%%d+)") .. "$"
-  end
-end
-
--- First letter of the track name (UTF-8 safe), e.g. "Hero" -> "H".
-local function Initial(name)
-  return name:match("^[%z\1-\127\194-\244][\128-\191]*") or name
-end
-
 local function ReadTooltip(bag, slot, link, isBound)
   local key = link .. (isBound and "#b" or "#u")
   local cached = tooltipCache[key]
@@ -81,10 +66,7 @@ local function ReadTooltip(bag, slot, link, isBound)
       if not isBound and not result.bind and BIND_LINES[text] then
         result.bind = BIND_LINES[text]
       end
-      if TRACK_PATTERN and not result.track then
-        local name = text:match(TRACK_PATTERN)
-        if name then result.track = Initial(name) end
-      end
+      if not result.track then result.track = LaifUI.UpgradeTrackLetter(text) end
     end
   end
   if cacheSize > 1000 then wipe(tooltipCache) cacheSize = 0 end
@@ -201,6 +183,9 @@ local function UpdateButton(button, bag, slot)
       if Opt("bind") then bindText = tip.bind end
       if isGear and Opt("upgradeTrack") then trackText = tip.track end
     end
+    if isGear and Opt("upgradeTrack") and not trackText then
+      trackText = LaifUI.CraftedQualityMarkup(link, 14)
+    end
   end
 
   if not (levelText or bindText or trackText) then return ClearOverlay(button) end
@@ -212,7 +197,7 @@ local function UpdateButton(button, bag, slot)
   if keystone then overlay.bind:SetTextColor(1, 0.82, 0.2)
   else overlay.bind:SetTextColor(0.3, 0.85, 1) end
   overlay.track:SetText(trackText or "")
-  overlay.track:SetTextColor(0.85, 0.85, 0.85)
+  overlay.track:SetTextColor(LaifUI.UpgradeTrackColor(trackText))
   overlay:Show()
 end
 

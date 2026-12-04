@@ -1,5 +1,36 @@
 # Laif UI
 
+## 1.21.0 (2026-12-04)
+
+New modules:
+- Auto Repair: repairs everything at merchants, with guild funds first if allowed
+  (optional), with a chat report. Hold Shift to skip.
+- Mythic+ Helper: puts your keystone into the Font of Power, posts your new keystone in
+  party chat after the run (once chat is no longer locked), and warns at the Font of
+  Power / on ready checks in dungeons when an item is below 30% durability.
+- Chat Copy: web addresses in chat become clickable and open in a copy window; a button
+  in the corner of each chat window (only visible while the mouse is over the chat) and
+  `/lcopy` show the chat text for copying.
+
+Changes:
+- Tooltip: item level of players in brackets behind the name. Other players are inspected
+  on mouseover out of combat; their last level is saved (60 days, at most 20,000 players)
+  and shown at once, refreshed after 5 minutes.
+- Tooltip: player name and class line in class color; "Alliance" / "Horde" line in the
+  faction color.
+- Character Panel (and inspect): upgrade track letter on the items, as in the bags.
+- Bags and Character Panel: track letters colored by track (Explorer grey ... Myth
+  orange); crafted gear shows its crafting quality icon instead.
+- LaifHeal: the sequence resets when a spell is ready again (on by default). The
+  Healthstone fallback for a Warlock in the group (1.19.2) is removed - it showed a
+  question mark and did not work reliably.
+
+Fixes:
+- Character Panel: error on inspect (InspectPaperDollFrame_SetLevel no longer exists).
+- Damage Meter / Cooldown Display: "secret number" errors from the backdrop border;
+  borders are now plain edge textures.
+- Spell History: no more question-mark icons and passive spells.
+
 ## 1.20.7 (2026-12-02)
 
 - Checked against WoW 12.1.7 (build 71240).

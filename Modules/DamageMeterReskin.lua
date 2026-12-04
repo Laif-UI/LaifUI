@@ -148,11 +148,9 @@ local function StyleEntry(entry)
   -- Thin black border around the bar.
   local border = enabled and Get("barBorder")
   if border and not s.border then
-    s.border = CreateFrame("Frame", nil, bar, "BackdropTemplate")
+    s.border = LaifUI.CreateBorder(bar)
     s.border:SetPoint("TOPLEFT", -1, 1)
     s.border:SetPoint("BOTTOMRIGHT", 1, -1)
-    s.border:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    s.border:SetBackdropBorderColor(0, 0, 0, 1)
   end
   if s.border then s.border:SetShown(border and true or false) end
 
@@ -180,10 +178,8 @@ function StyleIcon(entry, s)
     icon:SetTexCoord(unpack(s.iconCoords))
   end
   if style == "square" and not s.iconFrame then
-    s.iconFrame = CreateFrame("Frame", nil, holder, "BackdropTemplate")
+    s.iconFrame = LaifUI.CreateBorder(holder)
     s.iconFrame:SetAllPoints(holder)
-    s.iconFrame:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    s.iconFrame:SetBackdropBorderColor(0, 0, 0, 1)
   end
   if s.iconFrame then s.iconFrame:SetShown(style == "square") end
 

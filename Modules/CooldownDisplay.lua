@@ -250,7 +250,7 @@ end
 
 local function Border(frame, s)
   if s.border then return s.border end
-  local b = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+  local b = LaifUI.CreateBorder(frame)
   b:SetAllPoints()
   b:SetFrameLevel(frame:GetFrameLevel() + 1)
   s.border = b
@@ -272,13 +272,7 @@ local function StyleIcon(frame, icon, s, square)
     icon:SetTexCoord(z, 1 - z, z, 1 - z)
     local size = Get("borderSize")
     local b = Border(frame, s)
-    if s.borderSize ~= size then
-      s.borderSize = size
-      if size > 0 then
-        b:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = size })
-        b:SetBackdropBorderColor(0, 0, 0, 1)
-      end
-    end
+    b:SetBorderSize(size)
     b:SetShown(size > 0)
   else
     if s.border then s.border:Hide() end
