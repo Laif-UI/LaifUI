@@ -52,7 +52,7 @@ local DEFAULTS = {
   barsCollapse = true, barSpacing = 2,
   barHeight = 0,                          -- 0 = Blizzard's size
   barSquare = true, barTexture = "default",
-  barBackground = "blizzard",             -- "blizzard" | "dark" | "none"
+  barBackground = "dark",                 -- "blizzard" (with its frame) | "dark" | "none"
   barHidePip = false, barClassColor = false,
   barNameSize = 0, barTimerSize = 0,      -- 0 = Blizzard's size
   -- Last seconds

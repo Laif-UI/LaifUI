@@ -1,5 +1,22 @@
 # Laif UI
 
+## 1.22.0 (2026-12-04)
+
+New module:
+- Minimap layout: the bar above the minimap is gone and the map moves up. The zone
+  name sits at the top inside the map; calendar, tracking and mail are stacked in its
+  top right corner with the clock left of the calendar; the player coordinates are at
+  the bottom inside the map. Clock and coordinates are small with a black outline. The
+  addon compartment button is hidden. Optional: map at 110 % (off by default).
+
+Changes:
+- Chat: names without brackets ("Charx says: hi"); chat bubbles without border (both
+  optional, outside instances only where WoW keeps things secret).
+- PvP icons: also hidden at the target and focus portraits.
+- Cooldown Display: tracked bars use the dark background without Blizzard's frame by
+  default.
+- Dark Theme: the backpack button keeps its own colors.
+
 ## 1.21.0 (2026-12-04)
 
 New modules:

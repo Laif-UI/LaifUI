@@ -187,8 +187,8 @@ local function WatchNames(names)
   for _, name in ipairs(names) do Watch(_G[name]) end
 end
 
--- Bag buttons (bag bar): the slot rings get the border color, the backpack (its
--- whole picture is one texture) the background color.
+-- Bag buttons (bag bar): the slot rings get the border color. The backpack keeps
+-- its own colors (its whole picture is one texture; tinted it looks odd).
 local BAG_SLOTS = { "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot",
   "CharacterReagentBag0Slot" }
 
@@ -201,7 +201,6 @@ local function SkinBagBar()
     if button.GetPushedTexture then Tint(button:GetPushedTexture(), color) end
   end
   for _, name in ipairs(BAG_SLOTS) do Button(_G[name], colors.border) end
-  Button(_G["MainMenuBarBackpackButton"], colors.bg)
   Button(_G["BagBarExpandToggle"], colors.bg)
 end
 

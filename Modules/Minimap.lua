@@ -1,0 +1,237 @@
+local addonName, ns = ...
+local L = ns.L
+
+-- Minimap layout
+-- * Coordinates: Blizzard's player coordinates (Minimap settings -> "Show Player
+--   Coordinates") on the map's bottom edge instead of below it, with a black outline.
+-- * Header in the map: the bar above the minimap (tracking, zone name, calendar) goes
+--   away; the zone name sits at the top inside the map, tracking and calendar centered
+--   above the coordinates. The map moves up into the freed space.
+-- * Size: the map and everything on it at 110 % of the Edit Mode size.
+--
+-- Blizzard's own frames are only re-anchored, rescaled and restyled (no new buttons),
+-- so they keep working as before. Blizzard re-anchors them on Edit Mode changes; the
+-- layout is applied again after those (post-hooks).
+
+local MODULE = "minimapLayout"  -- not "minimap": LaifUIDB.minimap is the minimap button position
+local SCALE = 1.1
+local COORDS_OFFSET = 14     -- coordinates: px above the map's bottom edge
+local ZONE_OFFSET = -20      -- zone name: px below the map's top edge
+local MAP_TOP = -5           -- map: px below the top of the minimap area (Blizzard: -30)
+local CORNER_GAP = 2         -- calendar / tracking: gap between the two icons in the top right corner
+local FONT_SIZE = 10         -- coordinates
+local ZONE_FONT_SIZE = 14    -- zone name
+
+local enabled = false
+local original = {}          -- [frame] = { points, scale, level, height }
+local busy = false
+
+local function Opt(key) return enabled and LaifUI.GetOption(MODULE, key) end
+
+-------------------------------------------------------------------------------
+-- Remember / restore Blizzard's state
+-------------------------------------------------------------------------------
+local function Save(frame)
+  if not frame or original[frame] then return end
+  local points = {}
+  for i = 1, frame:GetNumPoints() do points[i] = { frame:GetPoint(i) } end
+  original[frame] = { points = points, scale = frame:GetScale(), level = frame:GetFrameLevel(), height = frame:GetHeight() }
+end
+
+local function Restore(frame)
+  local o = frame and original[frame]
+  if not o then return end
+  frame:ClearAllPoints()
+  for _, p in ipairs(o.points) do frame:SetPoint(unpack(p)) end
+  frame:SetScale(o.scale)
+  frame:SetFrameLevel(o.level)
+  frame:SetHeight(o.height)
+end
+
+-- Places a Blizzard frame on the map: own anchor, map scale, above the map.
+local function Place(frame, scale, point, relativeTo, relativePoint, x, y)
+  if not frame then return end
+  Save(frame)
+  frame:ClearAllPoints()
+  frame:SetScale(scale)
+  frame:SetPoint(point, relativeTo, relativePoint, x, y)
+  frame:SetFrameLevel(Minimap:GetFrameLevel() + 10)
+end
+
+-------------------------------------------------------------------------------
+-- Fonts
+-------------------------------------------------------------------------------
+local fontDefaults = {}
+local function Outline(fontString, on, size)
+  if not fontString then return end
+  fontDefaults[fontString] = fontDefaults[fontString] or { fontString:GetFont() }
+  local file, defaultSize, flags = unpack(fontDefaults[fontString])
+  if on then
+    fontString:SetFont(file, size or defaultSize, "OUTLINE")
+    fontString:SetShadowOffset(0, 0)
+  else
+    fontString:SetFont(file, defaultSize, flags)
+    fontString:SetShadowOffset(1, -1)
+  end
+end
+
+-------------------------------------------------------------------------------
+-- Layout
+-------------------------------------------------------------------------------
+local baseScale       -- Edit Mode's scale of the map
+local zoneTextPoints  -- Blizzard's anchor of the zone name text
+
+local function Frames()
+  local cluster = MinimapCluster
+  local container = cluster and cluster.MinimapContainer
+  if not (container and Minimap) then return end
+  return cluster, container, container.PlayerCoords or cluster.PlayerCoords
+end
+
+local function DoLayout()
+  local cluster, container, coords = Frames()
+  if not cluster then return end
+
+  Save(container)  -- before changing its scale
+  -- Size: 110 % of Edit Mode's scale.
+  if not baseScale then baseScale = container:GetScale() end
+  local scale = baseScale * (Opt("scale") and SCALE or 1)
+  container:SetScale(scale)
+
+  local header = Opt("header")
+  -- Map: moved up into the space of the removed header.
+  container:ClearAllPoints()
+  if header then
+    container:SetPoint("TOP", cluster, "TOP", 10 / scale, MAP_TOP / scale)
+  else
+    local o = original[container]
+    for _, p in ipairs(o.points) do
+      local point, rel, relPoint, x, y = unpack(p)
+      container:SetPoint(point, rel, relPoint, x * o.scale / scale, y * o.scale / scale)
+    end
+  end
+
+  -- Coordinates on the map's bottom edge.
+  if coords then
+    if Opt("coords") then
+      Save(coords)
+      coords:ClearAllPoints()
+      coords:SetHeight(FONT_SIZE + 4)
+      coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, COORDS_OFFSET)
+      coords:SetFrameLevel(Minimap:GetFrameLevel() + 10)
+    else
+      Restore(coords)
+    end
+    Outline(coords.CoordText, Opt("coords"), FONT_SIZE)
+  end
+
+  -- Header: zone name at the top in the map, calendar + tracking in its top right corner.
+  local zone, tracking, calendar = cluster.ZoneTextButton, cluster.Tracking, GameTimeFrame
+  if header then
+    Place(zone, scale, "TOP", Minimap, "TOP", 0, ZONE_OFFSET)
+    if zone.BorderTop then zone.BorderTop:SetAlpha(0) end
+    if MinimapZoneText then
+      if not zoneTextPoints then
+        zoneTextPoints = {}
+        for i = 1, MinimapZoneText:GetNumPoints() do zoneTextPoints[i] = { MinimapZoneText:GetPoint(i) } end
+      end
+      MinimapZoneText:ClearAllPoints()
+      MinimapZoneText:SetPoint("CENTER", zone, "CENTER")
+      MinimapZoneText:SetJustifyH("CENTER")
+      MinimapZoneText:SetHeight(ZONE_FONT_SIZE + 4)  -- Blizzard's 12 px would cut the larger font
+    end
+    -- Top right corner of the map's square: calendar, tracking below it, mail / crafting
+    -- order below that; the clock left of the calendar, styled like the coordinates.
+    Place(calendar, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
+    Place(tracking, scale, "TOPRIGHT", calendar, "BOTTOMRIGHT", -1, -CORNER_GAP)
+    Place(cluster.IndicatorFrame, scale, "TOPRIGHT", tracking, "BOTTOMRIGHT", 1, -CORNER_GAP)
+    Place(TimeManagerClockButton, scale, "RIGHT", calendar, "LEFT", 0, 0)
+    -- Addon compartment: gone (invisible and not clickable).
+    if AddonCompartmentFrame then
+      AddonCompartmentFrame:SetAlpha(0)
+      AddonCompartmentFrame:EnableMouse(false)
+    end
+  else
+    for _, frame in ipairs({ zone, tracking, calendar, cluster.IndicatorFrame, TimeManagerClockButton }) do
+      Restore(frame)
+    end
+    if AddonCompartmentFrame then
+      AddonCompartmentFrame:SetAlpha(1)
+      AddonCompartmentFrame:EnableMouse(true)
+    end
+    if zone and zone.BorderTop then zone.BorderTop:SetAlpha(1) end
+    if MinimapZoneText and zoneTextPoints then
+      MinimapZoneText:ClearAllPoints()
+      for _, p in ipairs(zoneTextPoints) do MinimapZoneText:SetPoint(unpack(p)) end
+      MinimapZoneText:SetJustifyH("LEFT")
+      MinimapZoneText:SetHeight(12)
+    end
+  end
+  Outline(MinimapZoneText, header, ZONE_FONT_SIZE)
+  Outline(TimeManagerClockTicker, header, FONT_SIZE)
+end
+
+-- Our own SetPoint / SetScale calls can run Blizzard's hooks again: no re-entry.
+local function Layout()
+  if busy then return end
+  busy = true
+  local ok, err = pcall(DoLayout)
+  busy = false
+  if not ok then geterrorhandler()(err) end
+end
+
+-------------------------------------------------------------------------------
+-- Module
+-------------------------------------------------------------------------------
+local hooked = false
+local touched = false
+local function Install()
+  if hooked or not MinimapCluster then return end
+  hooked = true
+  -- Edit Mode: size and header position are re-applied by Blizzard.
+  hooksecurefunc(MinimapCluster, "SetEditModeScale", function(_, scale)
+    baseScale = scale
+    if touched then Layout() end
+  end)
+  hooksecurefunc(MinimapCluster, "SetHeaderUnderneath", function() if touched then Layout() end end)
+  if MiniMapIndicatorFrame_UpdatePosition then
+    hooksecurefunc("MiniMapIndicatorFrame_UpdatePosition", function() if touched then Layout() end end)
+  end
+end
+
+local function Apply(isEnabled)
+  enabled = isEnabled
+  if not enabled and not touched then return end
+  if not IsLoggedIn() then return end  -- done at PLAYER_LOGIN
+  Install()
+  touched = true
+  Layout()
+end
+
+local loginFrame = CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_LOGIN")
+loginFrame:RegisterEvent("ADDON_LOADED")
+loginFrame:SetScript("OnEvent", function(self, event, name)
+  if event == "PLAYER_LOGIN" then
+    if enabled then Apply(true) end
+  elseif name == "Blizzard_TimeManager" then
+    -- The clock loads on demand.
+    self:UnregisterEvent("ADDON_LOADED")
+    if touched then Layout() end
+  end
+end)
+
+LaifUI.RegisterModule({
+  key      = MODULE,
+  category = "interface",
+  label    = L["MM_LABEL"],
+  tooltip  = L["MM_TOOLTIP"],
+  default  = true,
+  options  = {
+    { key = "coords", label = L["MM_OPT_COORDS"], tooltip = L["MM_OPT_COORDS_TIP"], default = true },
+    { key = "header", label = L["MM_OPT_HEADER"], tooltip = L["MM_OPT_HEADER_TIP"], default = true },
+    { key = "scale",  label = L["MM_OPT_SCALE"],  tooltip = L["MM_OPT_SCALE_TIP"],  default = false },
+  },
+  OnOptionChanged = function() if touched then Layout() end end,
+  Apply    = Apply,
+})

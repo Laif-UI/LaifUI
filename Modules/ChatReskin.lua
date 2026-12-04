@@ -155,9 +155,82 @@ local function UpdateSocialButton()
   end
 end
 
+-------------------------------------------------------------------------------
+-- Names without brackets: "[Charx] says: hi" -> "Charx says: hi".
+-- Blizzard writes the brackets into the player link itself. After a message is added
+-- (post-hook, so Blizzard's chat code stays untainted) the newest line of the chat
+-- window is rewritten. Secret messages (instances) are left as they are.
+-------------------------------------------------------------------------------
+local issecretvalue = issecretvalue or function() return false end
+local NAME_LINK = "(|HB?N?player[^|]*|h)%[(.-)%]|h"   -- player, BNplayer, *Community links
+
+local hookedFrames = {}
+local function HookNames(chatFrame)
+  if not chatFrame or hookedFrames[chatFrame] or not chatFrame.historyBuffer then return end
+  hookedFrames[chatFrame] = true
+  hooksecurefunc(chatFrame, "AddMessage", function(self, message)
+    if not Opt("nameBrackets") or type(message) ~= "string" or issecretvalue(message) then return end
+    if not message:find("|h[", 1, true) then return end
+    local entry = self.historyBuffer:GetEntryAtIndex(1)  -- the newest line
+    if not entry or entry.message ~= message then return end
+    local changed, n = message:gsub(NAME_LINK, "%1%2|h")
+    if n > 0 then
+      entry.message = changed
+      self:MarkDisplayDirty()
+    end
+  end)
+end
+
+-------------------------------------------------------------------------------
+-- Chat bubbles without border: corner and edge pieces of the bubble (a NineSlice)
+-- and its tail are made invisible, the dark background stays. Bubbles in instances
+-- are off limits for addons and keep Blizzard's look.
+-------------------------------------------------------------------------------
+local BUBBLE_EVENTS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
+  "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_PARTY" }
+local bubbleFrame = CreateFrame("Frame")
+local bubbleQueued = false
+
+local function StyleBubble(holder)
+  local bubble = holder and select(1, holder:GetChildren())
+  if not bubble then return end
+  local alpha = Opt("bubbles") and 0 or 1
+  if bubble.laifBubbleAlpha == alpha then return end
+  bubble.laifBubbleAlpha = alpha
+  for _, region in ipairs({ bubble:GetRegions() }) do
+    if region ~= bubble.Center and region ~= bubble.String and region:IsObjectType("Texture") then
+      region:SetAlpha(alpha)
+    end
+  end
+end
+
+local function StyleBubbles()
+  bubbleQueued = false
+  if not (C_ChatBubbles and C_ChatBubbles.GetAllChatBubbles) then return end
+  for _, holder in ipairs(C_ChatBubbles.GetAllChatBubbles(false)) do
+    if not (holder.IsForbidden and holder:IsForbidden()) then StyleBubble(holder) end
+  end
+end
+
+-- A bubble appears a moment after its chat event.
+bubbleFrame:SetScript("OnEvent", function()
+  if bubbleQueued then return end
+  bubbleQueued = true
+  C_Timer.After(0.05, StyleBubbles)
+end)
+
+local function UpdateBubbleEvents()
+  bubbleFrame:UnregisterAllEvents()
+  if Opt("bubbles") or touched then
+    for _, event in ipairs(BUBBLE_EVENTS) do bubbleFrame:RegisterEvent(event) end
+  end
+  StyleBubbles()
+end
+
 local function ApplyAll()
   if not enabled and not touched then return end
-  for _, name in ipairs(CHAT_FRAMES or {}) do SkinChatFrame(name) end
+  for _, name in ipairs(CHAT_FRAMES or {}) do SkinChatFrame(name); HookNames(_G[name]) end
+  UpdateBubbleEvents()
   UpdateSocialButton()
   UpdateButtonBar()
   touched = enabled
@@ -223,6 +296,8 @@ LaifUI.RegisterModule({
     { key = "editBox",      label = L["CHAT_OPT_EDITBOX"], tooltip = L["CHAT_OPT_EDITBOX_TIP"], default = true },
     { key = "socialButton", label = L["CHAT_OPT_SOCIAL"],  tooltip = L["CHAT_OPT_SOCIAL_TIP"],  default = true },
     { key = "buttonBar",    label = L["CHAT_OPT_BAR"],     tooltip = L["CHAT_OPT_BAR_TIP"],     default = true },
+    { key = "nameBrackets", label = L["CHAT_OPT_NAMES"],   tooltip = L["CHAT_OPT_NAMES_TIP"],   default = true },
+    { key = "bubbles",      label = L["CHAT_OPT_BUBBLES"], tooltip = L["CHAT_OPT_BUBBLES_TIP"], default = true },
   },
   OnOptionChanged = function() if enabled then ApplyAll() end end,
   Apply    = Apply,
