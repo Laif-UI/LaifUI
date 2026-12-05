@@ -418,6 +418,17 @@ local function SlotKey(slot)
   end
 end
 
+-- Key text of an action slot (also used by the tooltip IDs).
+function LaifUI.ActionSlotKey(slot)
+  if type(slot) ~= "number" or (issecretvalue and issecretvalue(slot)) then return nil end
+  -- 13-24: second page; 121-144: skyriding, override and vehicle bars.
+  if (slot >= 13 and slot <= 24) or (slot >= 121 and slot <= 144) then
+    local key = GetBindingKey("ACTIONBUTTON" .. ((slot - 1) % 12 + 1))
+    return key and ShortKey(key)
+  end
+  return SlotKey(slot)
+end
+
 local function RebuildKeys()
   keysDirty = false
   wipe(spellKeys)
@@ -550,6 +561,11 @@ local function WarnSupported()
   return C_DurationUtil and C_DurationUtil.CreateDurationTextBinding and C_CurveUtil
     and C_CurveUtil.CreateColorCurve and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and true or false
 end
+
+-- Shared with the action bar cooldowns (ActionBarCooldowns.lua).
+LaifUI.LastSecondsCurves = Curves
+LaifUI.LastSecondsFormatter = Formatter
+LaifUI.LastSecondsSupported = WarnSupported
 
 local function ReadableNumber(v) return type(v) == "number" and not (issecretvalue and issecretvalue(v)) end
 

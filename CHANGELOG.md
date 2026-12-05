@@ -1,5 +1,31 @@
 # Laif UI
 
+## 1.26.0 (2026-12-05)
+
+New:
+- Recommended CVars (PvE / PvP): best-practice game settings, switched by content - PvP
+  values in the open world and PvP instances, PvE values in dungeons, raids, scenarios
+  and delves, with a chat line on each switch. Your own values are saved per character
+  and come back with "Reset". All values with tooltips on the settings page, incl. the
+  loss of control alerts and the smart targeting key.
+- Defensive Display: one placeable icon with your strongest active defensive and its
+  remaining time (immunity > external > own big defensive), opacity, exact X / Y.
+- Loss of Control: WoW's stun / fear / silence alert in the Laif UI look (no dark
+  background), scalable, docked above the Defensive Display or placed freely.
+- Buffs on the Character: a row near your character with stealth / invisibility, movement
+  speed buffs and buffs you add, with remaining time.
+- Cooldown Pulse: an ability's icon flashes near your character when it is ready again.
+- Action Bar Cooldowns: the last seconds (3 s, adjustable) of a cooldown on the action
+  bars as a bigger red number, whole seconds by default.
+- IDs in tooltips: spell, aura, item, NPC, currency, mount, toy, achievement and quest IDs,
+  small and faint next to the name; action bar tooltips also show the keybind, macros a
+  red "m".
+- Buff icons in the Laif UI look: cropped icons with a thin black border, debuffs keep
+  their dispel type color.
+
+Changes:
+- Chat messages without the "Laif UI:" prefix.
+
 ## 1.25.1 (2026-12-05)
 
 Fixes:

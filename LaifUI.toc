@@ -4,7 +4,7 @@
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Notes-deDE: Laifs Interface-Anpassungen. Einstellungen: /laifui
 ## Author: Laifo - the Boss - Heffernan
-## Version: 1.25.1
+## Version: 1.26.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
@@ -23,6 +23,8 @@ Modules\ChatReskin.lua
 Modules\ChatCopy.lua
 Modules\DarkTheme.lua
 Modules\TooltipStyle.lua
+Modules\TooltipIDs.lua
+Modules\BuffFrameStyle.lua
 Modules\ActionBarText.lua
 Modules\BagItemInfo.lua
 Modules\AutoSellJunk.lua
@@ -35,10 +37,17 @@ Modules\Tweaks.lua
 Modules\Minimap.lua
 Modules\PersonalResourceDisplay.lua
 Modules\NameplateStacking.lua
+Modules\CVarProfiles.lua
+Modules\CDMHooks.lua
 Modules\CooldownDisplay.lua
+Modules\ActionBarCooldowns.lua
 Modules\ChannelTicks.lua
 Modules\CursorCrosshair.lua
 Modules\SpellHistory.lua
+Modules\DefensiveDisplay.lua
+Modules\LossOfControl.lua
+Modules\CharacterBuffs.lua
+Modules\CooldownPulse.lua
 Modules\ClassReminders.lua
 Modules\DebuffBlacklist.lua
 Modules\QueueTimer.lua

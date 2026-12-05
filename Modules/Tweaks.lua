@@ -52,6 +52,7 @@ local function SmartTargeting()
   end
   if changed then SaveBindings(set) end
 end
+LaifUI.UpdateSmartTargeting = SmartTargeting  -- the game settings setup toggles it
 
 -------------------------------------------------------------------------------
 -- Error filter

@@ -11,11 +11,10 @@ local LaifUI = LaifUI
 LaifUI.L = ns.L
 local L = ns.L
 
-local PREFIX = "|cff00ccffLaif UI|r: "
 local modules, moduleByKey = {}, {}
 
 function LaifUI.Print(msg)
-  DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. msg)
+  DEFAULT_CHAT_FRAME:AddMessage(msg)
 end
 
 -- Upgrade track of gear from a tooltip line ("Upgrade Level: Hero 2/6") as its first
@@ -146,6 +145,32 @@ end
 function LaifUI.OnKickChanged(fn)
   kickListeners[#kickListeners + 1] = fn
   kickEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+end
+
+-- What an action slot casts: spell ID (or nil), whether it is a macro, item ID (or nil).
+-- For a macro: the spell / item it shows (#showtooltip) and casts right now.
+local function ReadableValue(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
+function LaifUI.ActionSpell(action)
+  if not ReadableValue(action) or not action or action == 0 then return nil end
+  local ok, kind, id, subType = pcall(GetActionInfo, action)
+  if not ok or not ReadableValue(id) or not ReadableValue(kind) then return nil end
+  if kind == "spell" then return id, false end
+  if kind == "item" then return nil, false, id end
+  if kind ~= "macro" then return nil end
+  -- Newer clients give what the macro shows directly: (macro, spell ID, "spell") or
+  -- (macro, item ID, "item"); otherwise id is the macro index.
+  if subType == "spell" then return id, true end
+  if subType == "item" then return nil, true, id end
+  local spell, item
+  local ok2, s = pcall(GetMacroSpell, id)
+  if ok2 and ReadableValue(s) then spell = s end
+  if not spell then
+    local ok3, _, link = pcall(GetMacroItem, id)
+    if ok3 and ReadableValue(link) and link and C_Item and C_Item.GetItemInfoInstant then
+      item = C_Item.GetItemInfoInstant(link)
+    end
+  end
+  return spell, true, item
 end
 
 -- Alpha from a boolean that may be secret (WoW 12) or nil: secret values go to the
