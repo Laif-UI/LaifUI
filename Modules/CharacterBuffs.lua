@@ -67,6 +67,14 @@ local SPEED = {
   68992,   -- Darkflight
 }
 
+-- Buffs that come from casting another spell (a talent): cast -> buff. In combat the cast
+-- is all Laif UI sees, so it watches for the buff after these casts too. Without the
+-- talent no buff comes, and nothing shows (these only show with a buff found).
+local TRIGGERS = {
+  [781] = 118922,  -- Disengage -> Posthaste
+  [17]  = 65081,   -- Power Word: Shield -> Body and Soul
+}
+
 local SAMPLES = { 199483, 118922 }
 local QUESTION_MARK = 134400
 local GROUP_ORDER = { stealth = 1, speed = 2, custom = 3 }
@@ -141,16 +149,22 @@ end
 -- Active buffs
 -------------------------------------------------------------------------------
 local fromCDM = {}   -- CDM item -> { spell, unit, aura }
-local scanned = {}   -- spell -> { spell, group, exp, dur, icon }
+local scanned = {}   -- spell -> { spell, group, exp, dur, icon, unit, aura, exact }
+local fromCast = {}  -- spell -> { spell, unit, aura, t, exp, dur }: your own casts (also in combat)
 
 local function SetTimer(icon, entry)
+  if entry.exact and entry.dur and entry.dur > 0 then
+    icon.cd:SetCooldown(entry.exp - entry.dur, entry.dur)
+    return
+  end
   if entry.aura then
-    local ok, duration = pcall(C_UnitAuras.GetAuraDuration, entry.unit, entry.aura)
+    local ok, duration = pcall(C_UnitAuras.GetAuraDuration, entry.unit or "player", entry.aura)
     if ok and duration and icon.cd.SetCooldownFromDurationObject then
       icon.cd:SetCooldownFromDurationObject(duration)
       return
     end
-  elseif entry.dur and entry.dur > 0 then
+  end
+  if entry.dur and entry.dur > 0 then
     icon.cd:SetCooldown(entry.exp - entry.dur, entry.dur)
     return
   end
@@ -163,21 +177,25 @@ local function Render()
     for _, id in ipairs(SAMPLES) do list[#list + 1] = { spell = id, group = "stealth" } end
   elseif enabled then
     local tracked = Tracked()
-    local shown = {}
+    local shown, shownAura = {}, {}
+    local function Add(e)
+      shown[e.spell] = true
+      if e.aura then shownAura[e.aura] = true end
+      e.group = tracked[e.spell]
+      list[#list + 1] = e
+    end
     for _, e in pairs(fromCDM) do
-      if tracked[e.spell] and not shown[e.spell] then
-        shown[e.spell] = true
-        e.group = tracked[e.spell]
-        list[#list + 1] = e
-      end
+      if tracked[e.spell] and not shown[e.spell] then Add(e) end
     end
     local now = GetTime()
     for id, e in pairs(scanned) do
-      if tracked[id] and not shown[id] and (e.exp == 0 or e.exp > now) then
-        shown[id] = true
-        e.group = tracked[id]
-        list[#list + 1] = e
-      end
+      if tracked[id] and not shown[id] and not (e.aura and shownAura[e.aura])
+        and (e.exp == 0 or e.exp > now) then Add(e) end
+    end
+    -- Own casts: only once the buff is known (its aura) or its length (learned out of combat).
+    for id, e in pairs(fromCast) do
+      if tracked[id] and not shown[id] and not (e.aura and shownAura[e.aura])
+        and (e.aura or (e.exp and e.exp > now)) then Add(e) end
     end
     table.sort(list, function(a, b)
       local ga, gb = GROUP_ORDER[a.group] or 9, GROUP_ORDER[b.group] or 9
@@ -206,29 +224,160 @@ end
 
 local timerAt = {}  -- end times a Render timer waits for
 
+-- Gone at its end even if WoW doesn't let us look again (combat).
+-- One timer per end time (UNIT_AURA fires often).
+local function RenderAt(at)
+  local now = GetTime()
+  if not at or at <= now or timerAt[at] then return end
+  timerAt[at] = true
+  C_Timer.After(at - now + 0.1, function()
+    timerAt[at] = nil
+    Render()
+  end)
+end
+
+-- Buff lengths seen out of combat, for casts in combat whose buff can't be read.
+local function Durations()
+  local db = DB()
+  if type(db.durations) ~= "table" then db.durations = {} end
+  return db.durations
+end
+
 -- Out of combat: read the listed buffs directly.
 local function Scan()
   if not enabled or InCombatLockdown() then return end
   local found = {}
-  local now = GetTime()
+  local byAura = {}
   for id in pairs(Tracked()) do
     local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
     if ok and a and Readable(a.expirationTime) and Readable(a.duration) then
-      found[id] = { spell = id, exp = a.expirationTime, dur = a.duration, icon = a.icon }
-      -- Gone at its end even if WoW doesn't let us look again (combat).
-      -- One timer per end time (UNIT_AURA fires often).
-      if a.expirationTime > now and not timerAt[a.expirationTime] then
-        timerAt[a.expirationTime] = true
-        local at = a.expirationTime
-        C_Timer.After(at - now + 0.1, function()
-          timerAt[at] = nil
-          Render()
-        end)
-      end
+      local aura = Readable(a.auraInstanceID) and a.auraInstanceID or nil
+      found[id] = { spell = id, exp = a.expirationTime, dur = a.duration, icon = a.icon,
+        unit = "player", aura = aura, exact = true }
+      if aura then byAura[aura] = a.duration end
+      if a.duration > 0 then Durations()[id] = a.duration end
+      RenderAt(a.expirationTime)
     end
+  end
+  -- A cast whose buff has another spell ID (Divine Steed ...): learn its length too.
+  for id, e in pairs(fromCast) do
+    if e.aura and byAura[e.aura] and byAura[e.aura] > 0 then Durations()[id] = byAura[e.aura] end
   end
   scanned = found
   Render()
+end
+
+-------------------------------------------------------------------------------
+-- Own casts (also in combat): the cast's spell ID is readable, the buff it puts on you is
+-- recognized as the helpful aura added at the same moment. Its aura instance gives the
+-- timer and tells when it is gone (cancelled, broken by damage ...).
+-------------------------------------------------------------------------------
+local WINDOW = 0.5        -- seconds between cast and buff that still belong together
+local pending = {}        -- casts still waiting for their buff
+local recent = {}         -- buffs added a moment ago, waiting for their cast: { id, t, spell }
+
+local function Helpful(auraID)
+  if not C_UnitAuras.IsAuraFilteredOutByInstanceID then return true end
+  local ok, out = pcall(C_UnitAuras.IsAuraFilteredOutByInstanceID, "player", auraID, "HELPFUL")
+  if ok and Readable(out) then return not out end
+  return true
+end
+
+local debug = false
+local function Debug(...) if debug then print("|cff00ccffCB|r", ...) end end
+
+local function Follow(id, tracked, needAura)
+  local now = GetTime()
+  local old = fromCast[id]
+  -- Cast again while the buff still runs: WoW refreshes the same aura.
+  local e = { spell = id, unit = "player", t = now, aura = old and old.aura, needAura = needAura }
+  local dur = Durations()[id]
+  if dur and not needAura then
+    e.exp, e.dur = now + dur, dur
+    RenderAt(e.exp)
+  end
+  -- Its buff may have come a moment before the cast event. A readable buff must be this
+  -- spell (another listed buff, e.g. Posthaste after Disengage, is not ours).
+  for i = #recent, 1, -1 do
+    local r = recent[i]
+    if now - r.t <= WINDOW and (not r.spell or r.spell == id) then
+      e.aura = r.id
+      table.remove(recent, i)
+      break
+    end
+  end
+  fromCast[id] = e
+  Debug("cast", id, "aura", e.aura or "-", "learned", dur or "-")
+  if not e.aura then pending[#pending + 1] = e end
+  Render()
+end
+
+local function OnCast(spellID)
+  if not Readable(spellID) then Debug("cast: spell ID secret") return end
+  local tracked = Tracked()
+  local id = tracked[spellID] and spellID
+  if not id and FindBaseSpellByID then
+    local base = FindBaseSpellByID(spellID)
+    if base and tracked[base] then id = base end
+  end
+  if id then Follow(id, tracked, false) end
+  local buff = TRIGGERS[spellID]
+  if buff and tracked[buff] and buff ~= id then Follow(buff, tracked, true) end
+end
+
+local function Forget(auraID)
+  for id, e in pairs(fromCast) do if e.aura == auraID then fromCast[id] = nil end end
+  for id, e in pairs(scanned) do if e.aura == auraID then scanned[id] = nil end end
+end
+
+local function OnAura(info)
+  local now = GetTime()
+  for i = #pending, 1, -1 do if now - pending[i].t > WINDOW then table.remove(pending, i) end end
+  for i = #recent, 1, -1 do if now - recent[i].t > WINDOW then table.remove(recent, i) end end
+  if type(info) ~= "table" then return end
+  if info.addedAuras then
+    local tracked = Tracked()
+    for _, aura in ipairs(info.addedAuras) do
+      local id = aura.auraInstanceID
+      local spell = aura.spellId
+      if not Readable(spell) then spell = nil end
+      -- A readable spell that isn't listed is some other buff.
+      if Readable(id) and (not spell or tracked[spell]) and Helpful(id) then
+        -- The cast it belongs to: a readable buff only its own spell's cast.
+        local e
+        for i, p in ipairs(pending) do
+          if not spell or spell == p.spell then
+            e = table.remove(pending, i)
+            break
+          end
+        end
+        Debug("aura added", id, "spell", spell or "secret", "for cast", e and e.spell or "-")
+        if e then
+          e.aura = id
+        else
+          recent[#recent + 1] = { id = id, t = now, spell = spell }
+        end
+      end
+    end
+  end
+  if info.removedAuraInstanceIDs then
+    for _, id in ipairs(info.removedAuraInstanceIDs) do
+      if Readable(id) then Forget(id) end
+    end
+  end
+  if info.isFullUpdate then
+    -- Everything changed: keep only buffs still there.
+    for id, e in pairs(fromCast) do
+      if e.aura then
+        local ok, data = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", e.aura)
+        if ok and data == nil then fromCast[id] = nil end
+      end
+    end
+  end
+  -- Casts with a learned length but no buff seen: gone at that end.
+  for id, e in pairs(fromCast) do
+    if not e.aura and not (e.exp and e.exp > now) and now - e.t > WINDOW then fromCast[id] = nil end
+  end
 end
 
 -- Cooldown Manager items (also in combat).
@@ -262,6 +411,12 @@ LaifUI.OnCooldownManagerItem(function(item)
   if item.OnAuraInstanceInfoCleared then hooksecurefunc(item, "OnAuraInstanceInfoCleared", Clear) end
   if item.OnCooldownIDSet then hooksecurefunc(item, "OnCooldownIDSet", Clear) end
 end)
+
+SLASH_LAIFUICBDEBUG1 = "/lcbdebug"
+SlashCmdList.LAIFUICBDEBUG = function()
+  debug = not debug
+  print("|cff00ccffCB|r debug", debug and "on" or "off")
+end
 
 -------------------------------------------------------------------------------
 -- Layout and moving
@@ -307,15 +462,20 @@ end
 -- Module
 -------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
-  if event == "PLAYER_REGEN_DISABLED" then
-    -- In combat nothing can be read again: entering combat breaks stealth, and a buff
-    -- without an end (Burning Rush, forms ...) could be cancelled unseen. Those go; what
-    -- still runs the Cooldown Manager reports. Buffs with an end stay until it.
+events:SetScript("OnEvent", function(_, event, unit, info, spellID)
+  if event == "UNIT_SPELLCAST_SUCCEEDED" then
+    OnCast(spellID)
+  elseif event == "PLAYER_REGEN_DISABLED" then
+    -- In combat buffs can't be read again. Those whose aura instance is known stay: its
+    -- removal is still reported (Camouflage broken by damage ...). Others go if they have
+    -- no end (Burning Rush ...) or are stealth (could break unseen).
     for id, e in pairs(scanned) do
-      if e.group == "stealth" or e.exp == 0 then scanned[id] = nil end
+      if not e.aura and (e.group == "stealth" or e.exp == 0) then scanned[id] = nil end
     end
     Render()
+  elseif event == "UNIT_AURA" then
+    OnAura(info)
+    if InCombatLockdown() then Render() else Scan() end
   else
     Scan()
   end
@@ -325,6 +485,7 @@ local function Apply(isEnabled)
   enabled = isEnabled
   if enabled then
     events:RegisterUnitEvent("UNIT_AURA", "player")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -334,7 +495,7 @@ local function Apply(isEnabled)
     holder:EnableMouse(false)
     holder:SetBackdrop(nil)
     holder.label:Hide()
-    scanned = {}
+    scanned, fromCast, pending, recent = {}, {}, {}, {}
   end
   Layout()
   if enabled and IsLoggedIn() then Scan() end

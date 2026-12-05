@@ -1,5 +1,29 @@
 # Laif UI
 
+## 1.27.0 (2026-12-05)
+
+New:
+- Group Sort: Blizzard's (raid style) party frames sorted in arena, dungeons and other
+  groups - you on top, in the middle or at the bottom, the others by role or in Blizzard's
+  order. Sorted out of combat (WoW protects the frames in combat).
+- Macro placeholders: write [@tank], [@healer], [@dps1-3] or [@frame1-5] in a macro and
+  Laif UI fills in the right unit (party2 ...) whenever the group changes; "none" if there
+  is nobody, so [@tank,exists] simply falls through.
+- Cooldown Pulse whitelist: only listed abilities pulse, by default your class's movement
+  abilities (e.g. Disengage, Aspect of the Cheetah). Add more by spell ID or name, remove
+  defaults, restore them with one click. Replaces the "Never pulse" list.
+
+Changes:
+- Buffs on the Character work in combat and in PvP: your own casts (Camouflage, Sprint ...)
+  are followed to their buff, with timer, and it goes when the buff ends or breaks.
+  Buffs from talents follow their cast (Disengage -> Posthaste, Power Word: Shield -> Body
+  and Soul). Buffs that ran before combat stay until they end.
+- Action Bar Cooldowns: abilities with charges show the recharge time as soon as a charge
+  is used (Blizzard shows no number there), with the red last seconds; never two numbers.
+
+Fixes:
+- The Character Panel had the Cooldown Pulse's name and description in the module list.
+
 ## 1.26.0 (2026-12-05)
 
 New:

@@ -419,6 +419,7 @@ events:SetScript("OnEvent", function(self, _, name)
     self:UnregisterEvent("ADDON_LOADED")
     -- An older, unrelated "LaifUI" addon left AceDB profiles under the same name.
     if type(LaifUIDB) ~= "table" or LaifUIDB.profileKeys or LaifUIDB.profiles then LaifUIDB = {} end
+    LaifUIDB.diagLog = nil  -- left by a test version (1.26.0 development)
     for old, new in pairs(RENAMED_KEYS) do
       if LaifUIDB[old] ~= nil and LaifUIDB[new] == nil then LaifUIDB[new] = LaifUIDB[old] end
       LaifUIDB[old] = nil

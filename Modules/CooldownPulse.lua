@@ -7,6 +7,9 @@ local L = ns.L
 -- cooldowns, so the end of WoW's own cooldown swipe tells it: on the action bars and on
 -- the Cooldown Manager (Essential and Utility bars). Details below ("When is an ability
 -- ready again?"). Short cooldowns (the global cooldown) are ignored.
+-- Only abilities on a whitelist pulse: by default your class's movement abilities
+-- (Disengage, Aspect of the Cheetah ...); more can be added by spell ID or name, and
+-- defaults can be removed.
 
 local MODULE = "cooldownPulse"
 
@@ -39,10 +42,63 @@ local function Get(key)
   return v
 end
 
-local function Ignored()
+-- Movement abilities per class: the default whitelist.
+local CLASS_DEFAULTS = {
+  HUNTER      = { 781, 186257, 190925 },                 -- Disengage, Aspect of the Cheetah, Harpoon
+  WARRIOR     = { 6544, 100, 3411 },                     -- Heroic Leap, Charge, Intervene
+  PALADIN     = { 190784, 1044 },                        -- Divine Steed, Blessing of Freedom
+  ROGUE       = { 2983, 36554, 195457 },                 -- Sprint, Shadowstep, Grappling Hook
+  PRIEST      = { 121536 },                              -- Angelic Feather
+  DEATHKNIGHT = { 48265, 212552 },                       -- Death's Advance, Wraith Walk
+  SHAMAN      = { 58875, 192063 },                       -- Spirit Walk, Gust of Wind
+  MAGE        = { 1953, 212653 },                        -- Blink, Shimmer
+  WARLOCK     = { 48020 },                               -- Demonic Circle: Teleport
+  MONK        = { 109132, 115008, 119996, 116841, 101545 }, -- Roll, Chi Torpedo, Transcendence: Transfer, Tiger's Lust, Flying Serpent Kick
+  DRUID       = { 1850, 252216, 102401, 106898 },        -- Dash, Tiger Dash, Wild Charge, Stampeding Roar
+  DEMONHUNTER = { 195072, 198793, 189110 },              -- Fel Rush, Vengeful Retreat, Infernal Strike
+  EVOKER      = { 358267 },                              -- Hover
+}
+
+local function ClassDefaults()
+  local _, class = UnitClass("player")
+  return CLASS_DEFAULTS[class] or {}
+end
+
+-- Own entries: spell ID (number) or spell name (lower case).
+local function Own()
   local db = DB()
-  if type(db.ignore) ~= "table" then db.ignore = {} end
-  return db.ignore
+  if type(db.whitelist) ~= "table" then db.whitelist = {} end
+  return db.whitelist
+end
+
+-- Defaults the player took off the list.
+local function Removed()
+  local db = DB()
+  if type(db.removed) ~= "table" then db.removed = {} end
+  return db.removed
+end
+
+-- The whitelist: entry -> true (defaults not removed + own entries).
+local function Whitelist()
+  local list = {}
+  local removed = Removed()
+  for _, id in ipairs(ClassDefaults()) do
+    if not removed[id] then list[id] = true end
+  end
+  for entry in pairs(Own()) do list[entry] = true end
+  return list
+end
+
+local function IsDefault(id)
+  for _, d in ipairs(ClassDefaults()) do if d == id then return true end end
+  return false
+end
+
+local function Wanted(spell, key)
+  local list = Whitelist()
+  if list[spell] or (key and list[key]) then return true end
+  local name = C_Spell.GetSpellName(spell)
+  return name and list[name:lower()] or false
 end
 
 -------------------------------------------------------------------------------
@@ -110,7 +166,7 @@ Next = function()
 end
 
 local function Pulse(spell)
-  if not enabled or unlocked or not spell or Ignored()[spell] then return end
+  if not enabled or unlocked or not spell then return end
   for _, s in ipairs(queue) do if s == spell then return end end
   queue[#queue + 1] = spell
   if #queue > 5 then table.remove(queue, 1) end
@@ -154,7 +210,7 @@ local function Ready(spell, source)
   Debug("%s ready via %s after %.1f s", C_Spell.GetSpellName(spell) or spell, source, ran)
   castAt[key] = nil
   timers[key] = nil
-  if ran >= Get("minimum") - 0.05 and not Ignored()[key] then Pulse(spell) end
+  if ran >= Get("minimum") - 0.05 and Wanted(spell, key) then Pulse(spell) end
 end
 
 -- Out of combat: the cooldown is readable, wait for its end.
@@ -186,7 +242,9 @@ end
 local castEvents = CreateFrame("Frame")
 castEvents:SetScript("OnEvent", function(_, _, _, _, spell)
   if not Readable(spell) or not spell then return end
-  castAt[Key(spell)] = GetTime()
+  local key = Key(spell)
+  if not Wanted(spell, key) then return end  -- only whitelisted abilities are followed
+  castAt[key] = GetTime()
   Debug("cast %s (%d)", C_Spell.GetSpellName(spell) or "?", spell)
   -- The cooldown starts with the cast; read it a moment later.
   C_Timer.After(0.2, function() Schedule(spell) end)
@@ -268,7 +326,7 @@ local function Layout()
     playing = false
     pulse.tex:SetTexture(C_Spell.GetSpellTexture(SAMPLE_SPELL) or QUESTION_MARK)
     pulse.text:SetText(Get("name") and (C_Spell.GetSpellName(SAMPLE_SPELL) or "") or "")
-    pulse.label:SetText(L["CP_DRAG"])
+    pulse.label:SetText(L["PULSE_DRAG"])
     pulse.label:Show()
     pulse:Show()
   else
@@ -341,7 +399,7 @@ end)
 -------------------------------------------------------------------------------
 -- Settings page
 -------------------------------------------------------------------------------
-local page = LaifUI.CreatePage(L["CP_LABEL"])
+local page = LaifUI.CreatePage(L["PULSE_LABEL"])
 local function ModuleOn() return enabled end
 local function Setting(key)
   return function() return Get(key) end, function(v)
@@ -350,7 +408,7 @@ local function Setting(key)
   end
 end
 
-page:Text(L["CP_PAGE_NOTE"], { font = "GameFontDisableSmall", height = 44 })
+page:Text(L["PULSE_PAGE_NOTE"], { font = "GameFontDisableSmall", height = 70 })
 
 page:Header(L["DD_PAGE_POSITION"])
 local moveButton, centerButton, testButton = page:Buttons({
@@ -363,16 +421,16 @@ local moveButton, centerButton, testButton = page:Buttons({
     if enabled then Layout() end
     page:Refresh()
   end },
-  { text = L["CP_TEST"], width = 140, onClick = function()
+  { text = L["PULSE_TEST"], width = 140, onClick = function()
     Pulse(SAMPLE_SPELL)
   end },
 })
 local halfW = math.floor((UIParent:GetWidth() or 2000) / 2)
 local halfH = math.floor((UIParent:GetHeight() or 1200) / 2)
 local get, set = Setting("x")
-page:Slider(L["DD_OPT_X"], L["CP_OPT_XY_TIP"], -halfW, halfW, 1, get, set, { format = "%d", enabledIf = ModuleOn })
+page:Slider(L["DD_OPT_X"], L["PULSE_OPT_XY_TIP"], -halfW, halfW, 1, get, set, { format = "%d", enabledIf = ModuleOn })
 get, set = Setting("y")
-page:Slider(L["DD_OPT_Y"], L["CP_OPT_XY_TIP"], -halfH, halfH, 1, get, set, { format = "%d", enabledIf = ModuleOn })
+page:Slider(L["DD_OPT_Y"], L["PULSE_OPT_XY_TIP"], -halfH, halfH, 1, get, set, { format = "%d", enabledIf = ModuleOn })
 OnMoved = function() page:Refresh() end
 
 page:Header(L["DD_PAGE_LOOK"])
@@ -381,49 +439,112 @@ page:Slider(L["DD_OPT_SIZE"], nil, 32, 128, 4, get, set, { format = "%d px", ena
 get, set = Setting("alpha")
 page:Slider(L["DD_OPT_ALPHA"], L["DD_OPT_ALPHA_TIP"], 10, 100, 5, get, set, { format = "%d %%", enabledIf = ModuleOn })
 get, set = Setting("hold")
-page:Slider(L["CP_OPT_HOLD"], L["CP_OPT_HOLD_TIP"], 0, 2, 0.1, get, set, { format = "%.1f s", enabledIf = ModuleOn })
+page:Slider(L["PULSE_OPT_HOLD"], L["PULSE_OPT_HOLD_TIP"], 0, 2, 0.1, get, set, { format = "%.1f s", enabledIf = ModuleOn })
 get, set = Setting("name")
-page:Check(L["CP_OPT_NAME"], nil, get, set, { enabledIf = ModuleOn })
+page:Check(L["PULSE_OPT_NAME"], nil, get, set, { enabledIf = ModuleOn })
 
-page:Header(L["CP_PAGE_FILTER"])
+page:Header(L["PULSE_PAGE_FILTER"])
 get, set = Setting("minimum")
-page:Slider(L["CP_OPT_MINIMUM"], L["CP_OPT_MINIMUM_TIP"], 2, 60, 1, get, set, { format = "%d s", enabledIf = ModuleOn })
-local ignoreText = page:Text("", { height = 30 })
-page:Input(L["CP_OPT_IGNORE"], L["DD_OPT_ADD_TIP"], L["DD_ADD"], function(value)
+page:Slider(L["PULSE_OPT_MINIMUM"], L["PULSE_OPT_MINIMUM_TIP"], 2, 60, 1, get, set, { format = "%d s", enabledIf = ModuleOn })
+page:Input(L["PULSE_ADD"], L["PULSE_ADD_TIP"], L["DD_ADD"], function(value)
   local id = tonumber(value)
-  if not id then
+  if id then
+    if not C_Spell.GetSpellName(id) then
+      LaifUI.Print(string.format(L["DD_UNKNOWN_SPELL"], value))
+      return false
+    end
+    if IsDefault(id) then Removed()[id] = nil else Own()[id] = true end
+  else
+    -- By name: the spell ID if WoW knows the name (your spells), else the name itself.
     local info = C_Spell.GetSpellInfo(value)
-    id = info and info.spellID
+    if info and info.spellID and IsDefault(info.spellID) then
+      Removed()[info.spellID] = nil
+    elseif info and info.spellID then
+      Own()[info.spellID] = true
+    else
+      Own()[value:lower()] = true
+    end
   end
-  if not id or not C_Spell.GetSpellName(id) then
-    LaifUI.Print(string.format(L["DD_UNKNOWN_SPELL"], value))
-    return false
-  end
-  Ignored()[id] = true
+  page:Refresh()
   return true
 end, { enabledIf = ModuleOn })
-local clearButton = page:Buttons({ { text = L["CP_CLEAR"], width = 220, onClick = function()
-  DB().ignore = {}
+
+local restoreButton = page:Buttons({ { text = L["PULSE_RESTORE"], tooltip = L["PULSE_RESTORE_TIP"], width = 260,
+  onClick = function()
+    DB().removed = {}
+    page:Refresh()
+  end } })
+
+local area = page:Area()
+local rows = {}
+local ROW_HEIGHT = 24
+
+local function RemoveEntry(self)
+  local entry = self.entry
+  if Own()[entry] then Own()[entry] = nil end
+  if type(entry) == "number" and IsDefault(entry) then Removed()[entry] = true end
   page:Refresh()
-end } })
+end
+
+local function Row(i)
+  local row = rows[i]
+  if row then return row end
+  row = CreateFrame("Frame", nil, area)
+  row:SetSize(500, ROW_HEIGHT)
+  row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(20, 20)
+  row.icon:SetPoint("LEFT", 0, 0)
+  row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  row.text = row:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.normal)
+  row.text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+  row.remove = LaifUI.CreateButton(row, L["DB_REMOVE"], 80, 20)
+  row.remove:SetPoint("LEFT", row, "LEFT", 380, 0)
+  row.remove:SetScript("OnClick", RemoveEntry)
+  rows[i] = row
+  return row
+end
+
+local empty = area:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.note)
+empty:SetPoint("TOPLEFT", 0, -4)
+empty:SetText(L["PULSE_EMPTY"])
 
 page:OnRefresh(function()
   moveButton:SetText(unlocked and L["DD_LOCK"] or L["DD_UNLOCK"])
   moveButton:SetEnabled(enabled)
   centerButton:SetEnabled(enabled)
   testButton:SetEnabled(enabled and not unlocked)
-  local names = {}
-  for id in pairs(Ignored()) do names[#names + 1] = (C_Spell.GetSpellName(id) or "?") .. " (" .. id .. ")" end
-  table.sort(names)
-  ignoreText:SetText(#names > 0 and (L["CP_IGNORED"] .. " " .. table.concat(names, ", ")) or L["CP_NONE_IGNORED"])
-  clearButton:SetEnabled(enabled and #names > 0)
+  local entries = {}
+  for entry in pairs(Whitelist()) do
+    local name = type(entry) == "number" and (C_Spell.GetSpellName(entry) or "?") or entry
+    entries[#entries + 1] = { entry = entry, name = name }
+  end
+  table.sort(entries, function(a, b) return a.name:lower() < b.name:lower() end)
+  for i, e in ipairs(entries) do
+    local row = Row(i)
+    row.remove.entry = e.entry
+    if type(e.entry) == "number" then
+      row.icon:SetTexture(C_Spell.GetSpellTexture(e.entry) or QUESTION_MARK)
+      local note = IsDefault(e.entry) and (e.entry .. ", " .. L["PULSE_DEFAULT"]) or tostring(e.entry)
+      row.text:SetText(e.name .. "  |cff888888(" .. note .. ")|r")
+    else
+      row.icon:SetTexture(QUESTION_MARK)
+      row.text:SetText(e.name .. "  |cff888888(" .. L["DB_BY_NAME"] .. ")|r")
+    end
+    row.remove:SetEnabled(enabled)
+    row:Show()
+  end
+  for i = #entries + 1, #rows do rows[i]:Hide() end
+  empty:SetShown(#entries == 0)
+  page.extraHeight = math.max(#entries, 1) * ROW_HEIGHT
+  restoreButton:SetEnabled(enabled and next(Removed()) ~= nil)
 end)
 
 LaifUI.RegisterModule({
   key      = MODULE,
   category = "combat",
-  label    = L["CP_LABEL"],
-  tooltip  = L["CP_TOOLTIP"],
+  label    = L["PULSE_LABEL"],
+  tooltip  = L["PULSE_TOOLTIP"],
   default  = true,
   page     = page,
   Apply    = Apply,

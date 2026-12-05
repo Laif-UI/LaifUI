@@ -4,7 +4,7 @@
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Notes-deDE: Laifs Interface-Anpassungen. Einstellungen: /laifui
 ## Author: Laifo - the Boss - Heffernan
-## Version: 1.26.0
+## Version: 1.27.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
@@ -32,6 +32,7 @@ Modules\AutoRepair.lua
 Modules\PlayerFramePvP.lua
 Modules\PvPHelper.lua
 Modules\ArenaFrames.lua
+Modules\GroupSort.lua
 Modules\EnemyPlates.lua
 Modules\Tweaks.lua
 Modules\Minimap.lua
