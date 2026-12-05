@@ -34,7 +34,25 @@ local function PlayWarning()
   C_Timer.After(0.2, PlayAlert)
 end
 
+-- Game in the background / minimized: flash the taskbar icon and let the sound play
+-- (WoW mutes everything in the background unless "Sound in Background" is on; it is
+-- switched on for a few seconds only, then back to your setting).
+local BG_CVAR = "Sound_EnableSoundWhenGameIsInBG"
+local bgRestore
+local function BackgroundAlert()
+  if not Opt("background") then return end
+  if FlashClientIcon then FlashClientIcon() end
+  if GetCVar(BG_CVAR) == "0" and not bgRestore then
+    SetCVar(BG_CVAR, "1")
+    bgRestore = C_Timer.NewTimer(8, function()
+      bgRestore = nil
+      SetCVar(BG_CVAR, "0")
+    end)
+  end
+end
+
 local function Announce(msg)
+  BackgroundAlert()
   LaifUI.Print(msg)
   if Opt("sound") then PlayAlert() end
 end
@@ -260,7 +278,8 @@ LaifUI.RegisterModule({
   default   = true,
   options   = {
     { key = "sound",      label = L["QT_OPT_SOUND"],      tooltip = L["QT_OPT_SOUND_TIP"],      default = true },
-    { key = "warning",    label = L["QT_OPT_WARNING"],    tooltip = L["QT_OPT_WARNING_TIP"],    default = true },
+    { key = "background", label = L["QT_OPT_BACKGROUND"], tooltip = L["QT_OPT_BACKGROUND_TIP"], default = true },
+    { key = "warning",   label = L["QT_OPT_WARNING"],    tooltip = L["QT_OPT_WARNING_TIP"],    default = true },
     { key = "hideOthers", label = L["QT_OPT_HIDEOTHERS"], tooltip = L["QT_OPT_HIDEOTHERS_TIP"], default = true },
   },
   Apply     = Apply,

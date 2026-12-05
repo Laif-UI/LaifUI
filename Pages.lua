@@ -314,7 +314,7 @@ local function NewPage(title)
   content:SetSize(PAGE_WIDTH, 1)
   scroll:SetScrollChild(content)
 
-  local page = setmetatable({ title = title, frame = frame, content = content, subtitle = subtitle,
+  local page = setmetatable({ title = title, frame = frame, heading = heading, content = content, subtitle = subtitle,
     y = 0, refreshers = {} }, PageMT)
   frame:SetScript("OnShow", function() RefreshPage(page) end)
   frame.OnRefresh = function() if frame:IsVisible() then RefreshPage(page) end end
@@ -362,11 +362,21 @@ end
 local NavMethods = {}
 function NavMethods:SetSelected(on)
   self.selectedTex:SetShown(on)
-  self.text:SetFontObject(on and "GameFontHighlight" or "GameFontNormal")
+  if self.sub then
+    self.text:SetFontObject(on and "GameFontHighlightSmall" or "GameFontNormalSmall")
+  else
+    self.text:SetFontObject(on and "GameFontHighlight" or "GameFontNormal")
+  end
 end
 
 local function BuildNav()
-  local y = 0
+  -- "Laif UI" as a heading, all pages below it (the main page as "General").
+  if not window.navHeading then
+    window.navHeading = window.nav:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    window.navHeading:SetPoint("TOPLEFT", window.nav, "TOPLEFT", 14, -12)
+    window.navHeading:SetText(LaifUI.L and LaifUI.L["ADDON_NAME_COLORED"] or "Laif UI")
+  end
+  local y = 24
   for i, page in ipairs(pages) do
     local b = page.navButton
     if not b then
@@ -379,18 +389,21 @@ local function BuildNav()
       local hl = b:CreateTexture(nil, "HIGHLIGHT")
       hl:SetAllPoints()
       hl:SetColorTexture(1, 1, 1, 0.08)
-      b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-      b.text:SetPoint("LEFT", i == 1 and 8 or 18, 0)
+      -- Category pages under "Laif UI", module pages one step further in.
+      b.sub = (page.navIndent or 0) > 0
+      b.text = b:CreateFontString(nil, "ARTWORK", b.sub and "GameFontNormalSmall" or "GameFontNormal")
+      b.text:SetPoint("LEFT", b.sub and 32 or 18, 0)
       b.text:SetPoint("RIGHT", -4, 0)
       b.text:SetJustifyH("LEFT")
-      b.text:SetText(page.title)
+      b.text:SetText(page.navTitle or page.title)
       for k, fn in pairs(NavMethods) do b[k] = fn end
       b:SetScript("OnClick", function() Select(page) end)
       page.navButton = b
     end
     b:ClearAllPoints()
+    b:SetHeight(b.sub and 20 or 24)
     b:SetPoint("TOPLEFT", window.nav, "TOPLEFT", 6, -6 - y)
-    y = y + 26
+    y = y + (b.sub and 21 or 26)
   end
 end
 
@@ -464,6 +477,27 @@ local function CreateWindow()
   -- Escape closes it.
   tinsert(UISpecialFrames, "LaifUISettingsWindow")
   window:Hide()
+end
+
+-- Navigation order: per group (category) its page first, then the module pages of
+-- that group; pages without a group at the end.
+function LaifUI.SortPages(groupOrder)
+  local sorted, used = {}, {}
+  for _, group in ipairs(groupOrder) do
+    for _, indent in ipairs({ 0, 1 }) do
+      for _, page in ipairs(pages) do
+        if not used[page] and page.navGroup == group and (page.navIndent or 0) == indent then
+          sorted[#sorted + 1] = page
+          used[page] = true
+        end
+      end
+    end
+  end
+  for _, page in ipairs(pages) do
+    if not used[page] then sorted[#sorted + 1] = page end
+  end
+  for i, page in ipairs(sorted) do pages[i] = page end
+  if window then BuildNav() end
 end
 
 -- Page creation: every page gets an entry in the window's list.

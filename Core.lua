@@ -63,11 +63,42 @@ function LaifUI.UpgradeTrackColor(letter)
   return 0.85, 0.85, 0.85
 end
 
--- Text for the track position: the track letter (colored via UpgradeTrackColor), on
--- PvP gear with a red "PvP" on a line above it (room for the item level on the right).
-function LaifUI.TrackText(track, pvp)
-  if not pvp then return track end
-  return track and ("|cffff4040PvP|r\n" .. track) or "|cffff4040PvP|r"
+-- Mark of PvP gear, shown in its own font string above the track letter.
+LaifUI.PVP_MARK = "|cffff4040PvP|r"
+
+-- Your interrupt: cast bar colors (Arena Frames, Kick Cast Bars).
+-- Green = ready, grey = on cooldown, orange = no interrupt known.
+LaifUI.KICK_READY = { 0.25, 0.8, 0.25 }
+LaifUI.KICK_CD    = { 0.55, 0.55, 0.55 }
+LaifUI.KICK_NONE  = { 1, 0.7, 0.1 }
+
+local KICKS = {
+  2139, 1766, 6552, 57994, 47528, 183752, 106839, 78675, 147362, 187707,
+  116705, 96231, 15487, 351338, 19647, 132409,
+}
+
+local kickSpell, kickScanned
+local function FindKick()
+  kickScanned = true
+  kickSpell = nil
+  for _, id in ipairs(KICKS) do
+    if (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and (IsSpellKnown(id) or IsSpellKnown(id, true))) then
+      kickSpell = id
+      return
+    end
+  end
+end
+
+local kickEvents = CreateFrame("Frame")
+kickEvents:RegisterEvent("SPELLS_CHANGED")
+kickEvents:SetScript("OnEvent", FindKick)
+
+function LaifUI.KickColor()
+  if not kickScanned then FindKick() end
+  if not kickSpell then return LaifUI.KICK_NONE end
+  local info = C_Spell.GetSpellCooldown(kickSpell)
+  if info and info.isActive and not info.isOnGCD then return LaifUI.KICK_CD end
+  return LaifUI.KICK_READY
 end
 
 -- Crafted gear has no upgrade track; instead its crafting rank as Blizzard's quality
@@ -170,6 +201,7 @@ local CATEGORIES = {
   { key = "interface", label = "CAT_INTERFACE" },
   { key = "combat",    label = "CAT_COMBAT" },
   { key = "dungeons",  label = "CAT_DUNGEONS" },
+  { key = "pvp",       label = "CAT_PVP" },
   { key = "character", label = "CAT_CHARACTER" },
 }
 
@@ -181,14 +213,17 @@ end
 
 local mainPage = LaifUI.CreateMainPage(L["ADDON_NAME_COLORED"])  -- blue in Esc > Options > AddOns
 LaifUI.mainPage = mainPage
+mainPage.navTitle = L["CAT_GENERAL"]  -- navigation: "General" below the "Laif UI" heading
+mainPage.heading:SetText(L["CAT_GENERAL"])
 
-local function AddModuleRows(def)
+local function AddModuleRows(page, def)
   local label = def.label
   if def.page then
-    -- Modules with many settings have their own page under "Laif UI".
+    -- Modules with many settings have their own page (listed below the category).
     label = label .. "  |cff888888(" .. string.format(L["MORE_SETTINGS"], def.page.title) .. ")|r"
   end
-  mainPage:Check(label, def.tooltip,
+  page:Space(4)
+  page:Check(label, def.tooltip,
     function() return LaifUI.IsEnabled(def.key) end,
     function(value)
       LaifUIDB[def.key] = value
@@ -196,14 +231,40 @@ local function AddModuleRows(def)
       if def.page then def.page:Refresh() end
     end,
     { tipTitle = def.label })
+  local function ModuleOn() return LaifUI.IsEnabled(def.key) end
+  local function Changed(opt)
+    if def.OnOptionChanged then def.OnOptionChanged(opt.key) end
+  end
   for _, opt in ipairs(def.options or {}) do
-    mainPage:Check(opt.label, opt.tooltip,
-      function() return LaifUI.GetOption(def.key, opt.key) end,
-      function(value)
-        LaifUIDB[def.key .. "." .. opt.key] = value
-        if def.OnOptionChanged then def.OnOptionChanged(opt.key) end
-      end,
-      { indent = 1, small = true, enabledIf = function() return LaifUI.IsEnabled(def.key) end })
+    local optKey = def.key .. "." .. opt.key
+    if opt.type == "slider" then
+      page:Slider(opt.label, opt.tooltip, opt.min, opt.max, opt.step or 1,
+        function() return LaifUI.GetOption(def.key, opt.key) end,
+        function(value) LaifUIDB[optKey] = value Changed(opt) end,
+        { indent = 1, format = opt.format, enabledIf = ModuleOn })
+    elseif opt.type == "button" then
+      local row = page:Frame(28, { indent = 1 })
+      local button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+      button:SetSize(opt.width or 200, 22)
+      button:SetPoint("LEFT", 0, 0)
+      button:SetText(opt.label)
+      button:SetScript("OnClick", function() if ModuleOn() then opt.onClick() end end)
+      if opt.tooltip then
+        button:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+          GameTooltip:SetText(opt.label, 1, 1, 1)
+          GameTooltip:AddLine(opt.tooltip, nil, nil, nil, true)
+          GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", GameTooltip_Hide)
+      end
+      page:OnRefresh(function() button:SetEnabled(ModuleOn()) end)
+    else
+      page:Check(opt.label, opt.tooltip,
+        function() return LaifUI.GetOption(def.key, opt.key) end,
+        function(value) LaifUIDB[optKey] = value Changed(opt) end,
+        { indent = 1, small = true, enabledIf = ModuleOn })
+    end
   end
 end
 
@@ -211,29 +272,29 @@ local function BuildOptions()
   LaifUI.version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"
   mainPage.subtitle:SetText("v" .. LaifUI.version)
 
-  local byCategory, done = {}, {}
+  local byCategory = {}
+  local known = {}
+  for _, cat in ipairs(CATEGORIES) do known[cat.key] = true end
   for _, def in ipairs(modules) do
-    local cat = def.category or "interface"
+    local cat = known[def.category] and def.category or "general"
     byCategory[cat] = byCategory[cat] or {}
     table.insert(byCategory[cat], def)
   end
+  -- One page per category ("General" is the main page); module pages below it.
+  local order = {}
   for _, cat in ipairs(CATEGORIES) do
-    done[cat.key] = true
-    if byCategory[cat.key] then
-      mainPage:Header(L[cat.label])
-      for _, def in ipairs(byCategory[cat.key]) do AddModuleRows(def) end
-    end
-  end
-  -- A module with an unknown category still shows up.
-  for _, def in ipairs(modules) do
-    if not done[def.category or "interface"] then
-      if not done.other then
-        done.other = true
-        mainPage:Header(L["SECTION_MODULES"])
+    local list = byCategory[cat.key]
+    if list then
+      local page = cat.key == "general" and mainPage or LaifUI.CreatePage(L[cat.label])
+      page.navGroup, page.navIndent = cat.key, 0
+      order[#order + 1] = cat.key
+      for _, def in ipairs(list) do
+        AddModuleRows(page, def)
+        if def.page then def.page.navGroup, def.page.navIndent = cat.key, 1 end
       end
-      AddModuleRows(def)
     end
   end
+  LaifUI.SortPages(order)
 
   -- The settings live in an own window (Pages.lua). Esc > Options > AddOns only shows
   -- an entry with a button that opens it.

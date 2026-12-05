@@ -1,5 +1,40 @@
 # Laif UI
 
+## 1.24.0 (2026-12-05)
+
+New modules:
+- Arena Frames (PvP): own enemy frames for arena1-3 in the Laif UI look (Blizzard's
+  arena frames are hidden in arenas): spec icon, health in class color, trinket, DR,
+  cast bar with interrupt colors (green = your kick is ready, grey = on cooldown,
+  darkened = can't be interrupted, red frame on important casts), target / focus
+  borders, dampening. Trinket used: flash and a spoken "Trinket" (or a sound).
+  Left click targets, right click focuses. Size, spacing, scale, test mode and
+  position in the settings (or /larena, /larena reset, /larena voice).
+- Enemy Cast Bars & Nameplates (PvP): interrupt colors on the cast bars of target,
+  focus and enemy nameplates; arena numbers 1 / 2 / 3 on the nameplates of arena
+  opponents; enemy totems and minions show their important effect as a big icon.
+- PvP Helper: match result in chat (win / loss, rating change, MMR), session stats
+  per bracket and comp history for rated 2v2 / 3v3 (/lpvp, /lpvp comps); checks at
+  queue pop (empty PvP talent slots, non-PvP loadout, no PvP trinket); gate countdown
+  down to 11 s, Blizzard's timer bar hidden; objective tracker hidden in arenas;
+  /gg surrenders the arena.
+- Tweaks (General): smart targeting (the "Target Nearest Enemy" key targets only
+  players in PvP), red error spam filtered, no hit numbers on the player / pet
+  portraits, class icon portraits.
+
+Changes:
+- Settings: one page per category (General, Interface, Combat, Dungeons, PvP,
+  Character), module pages listed below their category; sliders and buttons for
+  options.
+- New Laif UI icon.
+- Minimap: calendar and tracking icons hidden (click the clock for the calendar, it
+  turns yellow on pending invites; right click the map for tracking); clock above
+  the coordinates; the zone name no longer blocks clicks on minimap buttons next to
+  it. The 110 % map size option is removed.
+- Bags: the upgrade track letter sits on the item level line, "PvP" above it.
+- Queue Timer: queue pop also flashes the taskbar icon and plays its sound while
+  WoW is in the background (option).
+
 ## 1.23.0 (2026-12-04)
 
 Changes:

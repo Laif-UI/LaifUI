@@ -225,6 +225,12 @@ local function CreateDisplay(button)
   d.track = button:CreateFontString(nil, "OVERLAY", nil, 7)
   d.track:SetFont(STANDARD_TEXT_FONT, 10, "OUTLINE")
   d.track:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
+  -- PvP gear: "PvP" at the bottom left, the track letter moves up a line.
+  d.pvp = button:CreateFontString(nil, "OVERLAY", nil, 7)
+  d.pvp:SetFont(STANDARD_TEXT_FONT, 10, "OUTLINE")
+  d.pvp:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
+  d.pvp:SetText(LaifUI.PVP_MARK)
+  d.pvp:Hide()
 
   d.durability = CreateFrame("StatusBar", nil, d)
   d.durability:SetMinMaxValues(0, 1)
@@ -287,6 +293,7 @@ local function ClearDisplay(button, d)
   d.ilvl:SetText("")
   d.enchant:SetText("")
   d.track:SetText("")
+  d.pvp:Hide()
   for i = 1, NUM_SOCKETS do d.sockets[i]:Hide() end
   d.invalid:Hide()
   d.durability:Hide()
@@ -344,9 +351,11 @@ local function UpdateSlot(button, unit)
   else
     d.ilvl:SetText("")
   end
-  local track = LaifUI.TrackText(data.track, data.pvp)
-  d.track:SetText(Opt("upgradeTrack") and (track or LaifUI.CraftedQualityMarkup(link, 16)) or "")
+  d.track:SetText(Opt("upgradeTrack") and (data.track or LaifUI.CraftedQualityMarkup(link, 16)) or "")
   d.track:SetTextColor(LaifUI.UpgradeTrackColor(data.track))
+  local pvp = Opt("upgradeTrack") and data.pvp and true or false
+  d.pvp:SetShown(pvp)
+  d.track:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, pvp and 13 or 2)
 
   local level = UnitLevel(unit)
   local expansion = GetExpansionForLevel(level)

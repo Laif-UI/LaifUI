@@ -3,7 +3,7 @@
 ## Category: |cff00ccffLaif|r UI
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Author: Laif
-## Version: 1.23.0
+## Version: 1.24.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
@@ -26,6 +26,10 @@ Modules\BagItemInfo.lua
 Modules\AutoSellJunk.lua
 Modules\AutoRepair.lua
 Modules\PlayerFramePvP.lua
+Modules\PvPHelper.lua
+Modules\ArenaFrames.lua
+Modules\EnemyPlates.lua
+Modules\Tweaks.lua
 Modules\Minimap.lua
 Modules\PersonalResourceDisplay.lua
 Modules\NameplateStacking.lua

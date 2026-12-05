@@ -142,7 +142,11 @@ local function GetOverlay(button)
     overlay:SetFrameLevel(button:GetFrameLevel() + 5)
     overlay.level = NewText(overlay, "BOTTOMRIGHT", FONT_SIZE, -1, 2)
     overlay.bind  = NewText(overlay, "TOPRIGHT", SMALL_SIZE, -1, -2)
-    overlay.track = NewText(overlay, "BOTTOMLEFT", SMALL_SIZE, 2, 2)
+    -- Track letter: same size and line as the item level.
+    overlay.track = NewText(overlay, "BOTTOMLEFT", FONT_SIZE, 2, 2)
+    -- PvP gear: "PvP" above the track letter (it would cover the item level next to it).
+    overlay.pvp   = NewText(overlay, "BOTTOMLEFT", SMALL_SIZE, 2, 3 + FONT_SIZE)
+    overlay.pvp:SetText(LaifUI.PVP_MARK)
     overlays[button] = overlay
   end
   return overlay
@@ -159,7 +163,7 @@ local function UpdateButton(button, bag, slot)
   local link = info and info.hyperlink
   if not link or IsSecret(link) then return ClearOverlay(button) end
 
-  local levelText, levelColor, bindText, trackText, trackLetter
+  local levelText, levelColor, bindText, trackText, isPvP
 
   local keystone = Opt("keystone") and KeystoneLevel(link)
   if keystone then
@@ -183,8 +187,8 @@ local function UpdateButton(button, bag, slot)
       local tip = ReadTooltip(bag, slot, link, info.isBound)
       if Opt("bind") then bindText = tip.bind end
       if isGear and Opt("upgradeTrack") then
-        trackLetter = tip.track
-        trackText = LaifUI.TrackText(tip.track, tip.pvp)
+        trackText = tip.track
+        isPvP = tip.pvp
       end
     end
     if isGear and Opt("upgradeTrack") and not trackText then
@@ -192,7 +196,7 @@ local function UpdateButton(button, bag, slot)
     end
   end
 
-  if not (levelText or bindText or trackText) then return ClearOverlay(button) end
+  if not (levelText or bindText or trackText or isPvP) then return ClearOverlay(button) end
   local overlay = GetOverlay(button)
   overlay.level:SetText(levelText or "")
   if levelColor then overlay.level:SetTextColor(levelColor:GetRGB())
@@ -201,7 +205,8 @@ local function UpdateButton(button, bag, slot)
   if keystone then overlay.bind:SetTextColor(1, 0.82, 0.2)
   else overlay.bind:SetTextColor(0.3, 0.85, 1) end
   overlay.track:SetText(trackText or "")
-  overlay.track:SetTextColor(LaifUI.UpgradeTrackColor(trackLetter))
+  overlay.track:SetTextColor(LaifUI.UpgradeTrackColor(trackText))
+  overlay.pvp:SetShown(isPvP and true or false)
   overlay:Show()
 end
 

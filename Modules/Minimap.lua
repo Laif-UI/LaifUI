@@ -5,16 +5,16 @@ local L = ns.L
 -- * Coordinates: Blizzard's player coordinates (Minimap settings -> "Show Player
 --   Coordinates") on the map's bottom edge instead of below it, with a black outline.
 -- * Header in the map: the bar above the minimap (tracking, zone name, calendar) goes
---   away; the zone name sits at the top inside the map, tracking and calendar centered
---   above the coordinates. The map moves up into the freed space.
--- * Size: the map and everything on it at 110 % of the Edit Mode size.
+--   away; the zone name sits at the top inside the map, the clock above the coordinates.
+--   Calendar and tracking icons are invisible: click the clock for the calendar (it turns
+--   yellow on pending invites), right click the map for tracking. The map moves up.
 --
 -- Blizzard's own frames are only re-anchored, rescaled and restyled (no new buttons),
 -- so they keep working as before. Blizzard re-anchors them on Edit Mode changes; the
 -- layout is applied again after those (post-hooks).
 
 local MODULE = "minimapLayout"  -- not "minimap": LaifUIDB.minimap is the minimap button position
-local SCALE = 1.1
+
 local COORDS_OFFSET = 12     -- coordinates: px above the map's bottom edge
 local ZONE_OFFSET = -20      -- zone name: px below the map's top edge
 local MAP_TOP = -5           -- map: px below the top of the minimap area (Blizzard: -30)
@@ -22,7 +22,7 @@ local CORNER_GAP = 2         -- calendar / tracking: gap between the two icons i
 local FONT_SIZE = 10         -- coordinates
 local ZONE_FONT_SIZE = 12    -- zone name
 local ZONE_WIDTH = 180       -- zone name: room for the difficulty after it (Blizzard: 130)
-local CLOCK_OFFSET = 3       -- clock: px above the middle of the calendar
+local CLOCK_GAP = 1          -- clock: px above the coordinates
 
 -- Instance difficulty (GetInstanceInfo difficultyID) -> short text after the zone name.
 local DIFFICULTY = {
@@ -88,6 +88,57 @@ local function Outline(fontString, on, size)
 end
 
 -------------------------------------------------------------------------------
+-- Calendar / tracking: no icons, the clock and the map take their clicks
+-------------------------------------------------------------------------------
+local iconsHidden = false
+local function SetIconsHidden(hide)
+  local cluster = MinimapCluster
+  iconsHidden = hide
+  for _, frame in ipairs({ GameTimeFrame, cluster and cluster.Tracking }) do
+    if frame then
+      frame:SetAlpha(hide and 0 or 1)
+      frame:EnableMouse(not hide)
+      if frame.Button then frame.Button:EnableMouse(not hide) end
+    end
+  end
+end
+
+-- Clock: yellow while calendar invites are pending (the calendar icon would flash).
+local function UpdateInvites()
+  if not TimeManagerClockTicker then return end
+  local pending = iconsHidden and C_Calendar and C_Calendar.GetNumPendingInvites and C_Calendar.GetNumPendingInvites() or 0
+  if pending > 0 then TimeManagerClockTicker:SetTextColor(1, 0.82, 0)
+  else TimeManagerClockTicker:SetTextColor(1, 1, 1) end
+end
+
+local clicksHooked = false
+local function HookClicks()
+  if clicksHooked or not TimeManagerClockButton then return end
+  clicksHooked = true
+  -- Clock: left click = calendar, right click = Blizzard's clock window (alarm, stopwatch).
+  local original = TimeManagerClockButton:GetScript("OnClick")
+  TimeManagerClockButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  TimeManagerClockButton:SetScript("OnClick", function(self, button, ...)
+    if iconsHidden and button == "LeftButton" and ToggleCalendar then
+      ToggleCalendar()
+    elseif original then
+      original(self, button, ...)
+    end
+  end)
+  -- Map: right click = tracking menu.
+  Minimap:HookScript("OnMouseUp", function(_, button)
+    local tracking = MinimapCluster and MinimapCluster.Tracking
+    if iconsHidden and button == "RightButton" and tracking and tracking.Button and tracking.Button.OpenMenu then
+      tracking.Button:OpenMenu()
+    end
+  end)
+  local events = CreateFrame("Frame")
+  events:RegisterEvent("CALENDAR_UPDATE_PENDING_INVITES")
+  events:RegisterEvent("PLAYER_ENTERING_WORLD")
+  events:SetScript("OnEvent", UpdateInvites)
+end
+
+-------------------------------------------------------------------------------
 -- Layout
 -------------------------------------------------------------------------------
 local baseScale       -- Edit Mode's scale of the map
@@ -116,6 +167,18 @@ local function DifficultyTag()
   return tag
 end
 
+-- Zone button: clickable only on the text itself. Its frame is wider than the name and
+-- lies above the map, so it would swallow clicks on minimap buttons next to the name.
+local function FitZoneHitRect()
+  local zone = MinimapCluster and MinimapCluster.ZoneTextButton
+  if not (zone and MinimapZoneText) then return end
+  if not Opt("header") then zone:SetHitRectInsets(0, 0, 0, 0) return end
+  local width = MinimapZoneText:GetStringWidth()
+  if type(width) ~= "number" or (issecretvalue and issecretvalue(width)) then return end
+  local inset = math.max(0, (zone:GetWidth() - width) / 2 - 2)
+  zone:SetHitRectInsets(inset, inset, 0, 0)
+end
+
 local zoneTagged = false
 local function UpdateZoneText()
   if not MinimapZoneText then return end
@@ -130,6 +193,7 @@ local function UpdateZoneText()
     zoneTagged = false
     MinimapZoneText:SetText(GetMinimapZoneText())
   end
+  FitZoneHitRect()
 end
 
 local function DoLayout()
@@ -137,9 +201,9 @@ local function DoLayout()
   if not cluster then return end
 
   Save(container)  -- before changing its scale
-  -- Size: 110 % of Edit Mode's scale.
-  if not baseScale then baseScale = container:GetScale() end
-  local scale = baseScale * (Opt("scale") and SCALE or 1)
+  -- Size: Edit Mode's scale (restored if an older version had enlarged the map).
+  if not baseScale then baseScale = original[container].scale end
+  local scale = baseScale
   container:SetScale(scale)
 
   local header = Opt("header")
@@ -185,12 +249,17 @@ local function DoLayout()
       MinimapZoneText:SetHeight(ZONE_FONT_SIZE + 4)  -- Blizzard's 12 px would cut the larger font
       MinimapZoneText:SetWidth(ZONE_WIDTH)
     end
-    -- Top right corner of the map's square: calendar, tracking below it, mail / crafting
-    -- order below that; the clock left of the calendar, styled like the coordinates.
+    -- Calendar and tracking icons: invisible. Click on the clock = calendar, right click
+    -- on the map = tracking menu. Mail / crafting order in the top right corner; the
+    -- clock above the coordinates, styled like them.
     Place(calendar, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
     Place(tracking, scale, "TOPRIGHT", calendar, "BOTTOMRIGHT", -1, -CORNER_GAP)
-    Place(cluster.IndicatorFrame, scale, "TOPRIGHT", tracking, "BOTTOMRIGHT", 1, -CORNER_GAP)
-    Place(TimeManagerClockButton, scale, "RIGHT", calendar, "LEFT", 0, CLOCK_OFFSET)
+    SetIconsHidden(true)
+    Place(cluster.IndicatorFrame, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
+    local clockY = Opt("coords") and (COORDS_OFFSET + FONT_SIZE + CLOCK_GAP) or COORDS_OFFSET
+    -- Centered on its text line (the button is taller than the text).
+    Place(TimeManagerClockButton, scale, "CENTER", Minimap, "BOTTOM", 0, clockY + (FONT_SIZE + 4) / 2)
+    HookClicks()
     -- Addon compartment: gone (invisible and not clickable).
     if AddonCompartmentFrame then
       AddonCompartmentFrame:SetAlpha(0)
@@ -200,6 +269,7 @@ local function DoLayout()
     for _, frame in ipairs({ zone, tracking, calendar, cluster.IndicatorFrame, TimeManagerClockButton }) do
       Restore(frame)
     end
+    SetIconsHidden(false)
     if AddonCompartmentFrame then
       AddonCompartmentFrame:SetAlpha(1)
       AddonCompartmentFrame:EnableMouse(true)
@@ -220,6 +290,7 @@ local function DoLayout()
   UpdateZoneText()
   Outline(MinimapZoneText, header, ZONE_FONT_SIZE)
   Outline(TimeManagerClockTicker, header, FONT_SIZE)
+  UpdateInvites()
 end
 
 -- Our own SetPoint / SetScale calls can run Blizzard's hooks again: no re-entry.
@@ -289,7 +360,6 @@ LaifUI.RegisterModule({
     { key = "coords", label = L["MM_OPT_COORDS"], tooltip = L["MM_OPT_COORDS_TIP"], default = true },
     { key = "header", label = L["MM_OPT_HEADER"], tooltip = L["MM_OPT_HEADER_TIP"], default = true },
     { key = "difficulty", label = L["MM_OPT_DIFFICULTY"], tooltip = L["MM_OPT_DIFFICULTY_TIP"], default = true },
-    { key = "scale",  label = L["MM_OPT_SCALE"],  tooltip = L["MM_OPT_SCALE_TIP"],  default = false },
   },
   OnOptionChanged = function() if touched then Layout() end end,
   Apply    = Apply,
