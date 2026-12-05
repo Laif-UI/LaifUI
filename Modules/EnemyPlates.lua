@@ -63,8 +63,9 @@ local function OnCastEvent(bar, event)
   else
     notInterruptible = select(7, UnitChannelInfo(unit))
   end
-  if notInterruptible ~= nil then
-    bar.laifShield:SetAlphaFromBoolean(notInterruptible, 1, 0)
+  -- type() is safe on secret values (a comparison would error).
+  if type(notInterruptible) == "boolean" then
+    LaifUI.AlphaIf(bar.laifShield, notInterruptible)
   else
     bar.laifShield:SetAlpha(0)
   end
@@ -93,6 +94,7 @@ local function RecolorBars()
     if bar:IsVisible() and (bar.casting or bar.channeling or bar.reverseChanneling) then Paint(bar) end
   end
 end
+LaifUI.OnKickChanged(RecolorBars)
 
 -------------------------------------------------------------------------------
 -- Arena numbers
@@ -128,12 +130,7 @@ local function UpdateArenaNumber(plate, unit)
     if show and UnitExists("arena" .. i) then
       -- Possibly secret in arenas: only the matching digit becomes visible. UnitIsUnit
       -- gives nil when it can't compare the two units (e.g. a stealthed opponent).
-      local same = UnitIsUnit(unit, "arena" .. i)
-      if issecretvalue and issecretvalue(same) then
-        d:SetAlphaFromBoolean(same, 1, 0)
-      else
-        d:SetAlpha(same and 1 or 0)
-      end
+      LaifUI.AlphaIf(d, UnitIsUnit(unit, "arena" .. i))
     else
       d:SetAlpha(0)
     end
@@ -257,14 +254,12 @@ events:SetScript("OnEvent", function(_, event, unit)
     PlateAdded(unit)
   elseif event == "NAME_PLATE_UNIT_REMOVED" then
     PlateRemoved(unit)
-  elseif event == "SPELL_UPDATE_COOLDOWN" then
-    RecolorBars()
   else  -- arena opponents changed / zone changed
     RefreshPlates()
   end
 end)
 
-local REGISTERED = { "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "SPELL_UPDATE_COOLDOWN",
+local REGISTERED = { "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
   "ARENA_OPPONENT_UPDATE", "PLAYER_ENTERING_WORLD" }
 
 local function Apply(isEnabled)

@@ -13,7 +13,7 @@ local L = ns.L
 
 local MODULE = "tooltipStyle"
 local TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2",
-  "EmbeddedItemTooltip", "GameTooltipTooltip", "SmallTextTooltip" }
+  "EmbeddedItemTooltip", "GameTooltipTooltip", "SmallTextTooltip", "LibDBIconTooltip" }
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 
 local enabled = false
@@ -207,8 +207,23 @@ local function HookUnitTooltip()
   end)
 end
 
+-- Every other tooltip (addons, minimap buttons, ...): all GameTooltips share one
+-- method table, so a post-hook on its Show reaches them all; Blizzard's style
+-- function re-applies the border, so it is hooked too.
+local globalHooked = false
+local function HookAllTooltips()
+  if globalHooked then return end
+  globalHooked = true
+  local function OnShown(tooltip) if enabled then StyleBorder(tooltip) end end
+  local methods = GameTooltip and getmetatable(GameTooltip)
+  methods = methods and methods.__index
+  if type(methods) == "table" and methods.Show then hooksecurefunc(methods, "Show", OnShown) end
+  if SharedTooltip_SetBackdropStyle then hooksecurefunc("SharedTooltip_SetBackdropStyle", OnShown) end
+end
+
 local function ApplyAll()
   HookUnitTooltip()
+  HookAllTooltips()
   for _, name in ipairs(TOOLTIPS) do
     local tooltip = _G[name]
     if tooltip and tooltip.HookScript then

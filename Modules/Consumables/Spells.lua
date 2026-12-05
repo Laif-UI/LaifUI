@@ -29,7 +29,7 @@ S.RACIAL = {
 S.QUIET_CONTEMPLATION = { id = 461063, default = true }  -- Earthen racial
 S.RECUPERATE          = { id = 1231411, default = true } -- not allowed in instanced PvP
 
--- Mana spells for LaifMana, best restore first; none ticked by default.
+-- Mana spells for the Mana macro, best restore first; none ticked by default.
 S.MANA = {
   { id = 12051,  class = "MAGE",   default = false }, -- Evocation
   { id = 29166,  class = "DRUID",  default = false }, -- Innervate

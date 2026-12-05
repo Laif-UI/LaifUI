@@ -15,7 +15,7 @@ local SLIDE_SPEED = 12      -- how fast icons move to their slot (per second, fr
 local FADE_TIME = 0.6       -- seconds an icon needs to fade out
 
 local DEFAULTS = {
-  direction = "right",   -- the side the row grows to: "right" | "left" | "up" | "down"
+  direction = "left",    -- the side the row grows to: "right" | "left" | "up" | "down"
   count     = 5,
   size      = 32,
   spacing   = 2,
@@ -23,7 +23,7 @@ local DEFAULTS = {
   zoom      = true,
   onlyKnown = false,
   combatOnly = false,
-  point = "CENTER", x = 0, y = -180,
+  point = "BOTTOMRIGHT", x = -104, y = 57,
 }
 
 -- Never shown: auto attacks, global cooldown helper and other hidden spells.
@@ -103,6 +103,7 @@ local function LayoutHolder()
   if dir == "up" or dir == "down" then holder:SetSize(size, long) else holder:SetSize(long, size) end
   holder:ClearAllPoints()
   holder:SetPoint(Get("point"), UIParent, Get("point"), Get("x"), Get("y"))
+  for _, entry in ipairs(active) do entry.placed = nil end  -- direction/spacing may have changed
 end
 
 local function StyleIcon(f)
@@ -143,11 +144,15 @@ holder:SetScript("OnUpdate", function(self, elapsed)
     local entry = active[i]
     entry.pos = entry.pos + (entry.target - entry.pos) * t
     if math.abs(entry.target - entry.pos) < 0.01 then entry.pos = entry.target end
-    PlaceIcon(entry)
+    -- Re-anchor only while moving (settled icons stay where they are).
+    if entry.placed ~= entry.pos then
+      PlaceIcon(entry)
+      entry.placed = entry.pos
+    end
     local age = now - entry.born
     local alpha
     if entry.target >= count then
-      alpha = entry.frame:GetAlpha() - elapsed / 0.2          -- pushed out of the row: quick fade
+      alpha = (entry.alpha or 1) - elapsed / 0.2          -- pushed out of the row: quick fade
     elseif entry.permanent then
       alpha = 1
     elseif age < visible then
@@ -157,7 +162,8 @@ holder:SetScript("OnUpdate", function(self, elapsed)
     end
     if alpha <= 0 then
       Release(i)
-    else
+    elseif alpha ~= entry.alpha then  -- settled icons: nothing to set
+      entry.alpha = alpha
       entry.frame:SetAlpha(alpha)
     end
   end
@@ -266,10 +272,10 @@ end
 
 page:Header(L["SH_PAGE_POSITION"])
 local moveRow = page:Frame(30)
-local moveButton = CreateFrame("Button", nil, moveRow, "UIPanelButtonTemplate")
+local moveButton = LaifUI.CreateButton(moveRow)
 moveButton:SetSize(180, 24)
 moveButton:SetPoint("LEFT", 0, 0)
-local resetButton = CreateFrame("Button", nil, moveRow, "UIPanelButtonTemplate")
+local resetButton = LaifUI.CreateButton(moveRow)
 resetButton:SetSize(140, 24)
 resetButton:SetPoint("LEFT", moveButton, "RIGHT", 8, 0)
 resetButton:SetText(L["SH_RESET"])
@@ -326,7 +332,7 @@ page:Input(L["SH_OPT_IGNORE"], L["SH_OPT_IGNORE_TIP"], L["SH_ADD"], function(val
 end, { enabledIf = ModuleOn })
 local ignoreText = page:Text("", { height = 30 })
 local clearRow = page:Frame(28)
-local clearButton = CreateFrame("Button", nil, clearRow, "UIPanelButtonTemplate")
+local clearButton = LaifUI.CreateButton(clearRow)
 clearButton:SetSize(180, 22)
 clearButton:SetPoint("LEFT", 0, 0)
 clearButton:SetText(L["SH_CLEAR_IGNORE"])

@@ -341,13 +341,14 @@ end
 -- Blizzard's timer bar of the PvP start timer: hidden (its big numbers from 10 stay).
 -- Given back when Blizzard frees the timer, so other countdowns keep their bar.
 local freeHooked = false
+local barHidden = setmetatable({}, { __mode = "k" })  -- [timer] = true: we hid its bar
 local function HideBlizzardBar()
   if not (TimerTracker and TimerTracker.timerList and Opt("countdown")) then return end
   if not freeHooked and FreeTimerTrackerTimer then
     freeHooked = true
     hooksecurefunc("FreeTimerTrackerTimer", function(timer)
-      if timer and timer.laifBarHidden then
-        timer.laifBarHidden = nil
+      if timer and barHidden[timer] then
+        barHidden[timer] = nil
         timer.bar:Show()
       end
     end)
@@ -356,7 +357,7 @@ local function HideBlizzardBar()
   for _, timer in ipairs(TimerTracker.timerList) do
     if timer.type == pvpType and not timer.isFree and timer.bar then
       timer.bar:Hide()
-      timer.laifBarHidden = true
+      barHidden[timer] = true
     end
   end
 end

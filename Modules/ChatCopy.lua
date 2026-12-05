@@ -24,22 +24,8 @@ local function Opt(key) return enabled and LaifUI.GetOption(MODULE, key) end
 local window
 
 local function CreateWindow()
-  local f = CreateFrame("Frame", "LaifUIChatCopyFrame", UIParent, "BasicFrameTemplateWithInset")
-  f:SetSize(620, 380)
-  f:SetPoint("CENTER")
-  f:SetFrameStrata("DIALOG")
-  f:SetMovable(true)
-  f:SetClampedToScreen(true)
-  f:EnableMouse(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  tinsert(UISpecialFrames, "LaifUIChatCopyFrame")
-
-  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 12, -32)
-  scroll:SetPoint("BOTTOMRIGHT", -32, 12)
-  local box = CreateFrame("EditBox", nil, scroll)
+  local f = LaifUI.CreateWindow("LaifUIChatCopyFrame", "", 620, 380)
+  local box = CreateFrame("EditBox", nil, f)
   box:SetMultiLine(true)
   box:SetAutoFocus(false)
   box:SetFontObject("ChatFontNormal")
@@ -49,7 +35,9 @@ local function CreateWindow()
   box:SetScript("OnTextChanged", function(self, user)
     if user then self:SetText(f.text or "") end
   end)
-  scroll:SetScrollChild(box)
+  local scroll = LaifUI.CreateScroll(f, 40, box)
+  scroll:SetPoint("TOPLEFT", 12, -38)
+  scroll:SetPoint("BOTTOMRIGHT", -22, 12)
   f.scroll, f.box = scroll, box
   return f
 end

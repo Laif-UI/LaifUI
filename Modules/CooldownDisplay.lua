@@ -42,8 +42,8 @@ local OVERLAY_ATLAS = "UI-HUD-CoolDownManager-IconOverlay"
 
 local DEFAULTS = {
   centerEssential = true, centerUtility = true, centerBuffs = true,
-  spacingOverride = false, spacing = 2,
-  square = true, zoom = 8, borderSize = 1,
+  spacingOverride = true, spacing = 1,
+  square = true, zoom = 7, borderSize = 1,
   timerSize = 0, countSize = 0,           -- 0 = Blizzard's size
   keybinds = false, keybindSize = 12,  -- off: Laif UI hides keybind texts by default
   fadeOutOfCombat = false, fadeAlpha = 0,
@@ -635,39 +635,41 @@ local function ResetWarn(item, s)
   end
 end
 
+-- A named function (not a closure per item and tick) so the 0.1 s loop makes no garbage.
+local function ApplyWarn(item, s, duration, kind)
+  local mode, threshold = "seconds", Get("warnSeconds")
+  if kind == "aura" then mode, threshold = BuffThreshold(item, s) end
+  local curves = Curves(threshold)
+  local property = Enum.DurationTextBindingProperty.RemainingDuration
+  if mode == "percent" then property = Enum.DurationTextBindingProperty.RemainingPercent end
+  local text = WarnText(item, s)
+  local size = Get(kind == "aura" and "warnSize" or "warnSizeAbilities")
+  if s.warnSize ~= size then
+    s.warnSize = size
+    text:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
+  end
+  s.warnBinding:SetDuration(duration)
+  s.warnBinding:SetTextColorCurve(curves.show, property)
+  s.warnBinding:SetEnabled(true)
+  -- Blizzard's own timer: invisible below the threshold.
+  local cd = item.Cooldown
+  local fs = cd and cd.GetCountdownFontString and cd:GetCountdownFontString()
+  if fs then
+    local color
+    if mode == "percent" then color = duration:EvaluateRemainingPercent(curves.hide)
+    else color = duration:EvaluateRemainingDuration(curves.hide) end
+    fs:SetTextColor(color:GetRGBA())
+    s.warnHidBlizzard = true
+  end
+end
+
 local function UpdateWarnItem(item, key)
   local s = State(item)
   if s.warnBroken then return end
   local duration, kind
   if item:IsVisible() then duration, kind = ItemDuration(item, key, s) end
   if not duration then return ResetWarn(item, s) end
-  local ok, err = pcall(function()
-    local mode, threshold = "seconds", Get("warnSeconds")
-    if kind == "aura" then mode, threshold = BuffThreshold(item, s) end
-    local curves = Curves(threshold)
-    local property = Enum.DurationTextBindingProperty.RemainingDuration
-    if mode == "percent" then property = Enum.DurationTextBindingProperty.RemainingPercent end
-    local text = WarnText(item, s)
-    local size = Get(kind == "aura" and "warnSize" or "warnSizeAbilities")
-    if s.warnSize ~= size then
-      s.warnSize = size
-      text:SetFont(STANDARD_TEXT_FONT, size, "OUTLINE")
-    end
-    s.warnBinding:SetDuration(duration)
-    s.warnBinding:SetTextColorCurve(curves.show, property)
-    s.warnBinding:SetEnabled(true)
-    -- Blizzard's own timer: invisible below the threshold.
-    local cd = item.Cooldown
-    local fs = cd and cd.GetCountdownFontString and cd:GetCountdownFontString()
-    if fs then
-      local color
-      if mode == "percent" then color = duration:EvaluateRemainingPercent(curves.hide)
-      else color = duration:EvaluateRemainingDuration(curves.hide) end
-      fs:SetTextColor(color:GetRGBA())
-      s.warnHidBlizzard = true
-    end
-  end)
-  if not ok then
+  if not pcall(ApplyWarn, item, s, duration, kind) then
     -- WoW refused (e.g. a secret value where it isn't allowed): keep Blizzard's timer.
     s.warnBroken = true
     ResetWarn(item, s)

@@ -89,14 +89,13 @@ local function PickUp(self)
 end
 
 local function DragButtonOnEnter(self)
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(self.macro.name, 1, 1, 1)
+  local text
   if GetMacroIndexByName(self.macro.name) ~= 0 then
-    GameTooltip:AddLine(L["CON_DRAG_TIP"], nil, nil, nil, true)
+    text = L["CON_DRAG_TIP"]
   else
-    GameTooltip:AddLine(C.Get(self.macro.key) and L["CON_DRAG_PENDING"] or L["CON_DRAG_OFF"], 1, 0.4, 0.4, true)
+    text = "|cffff6666" .. (C.Get(self.macro.key) and L["CON_DRAG_PENDING"] or L["CON_DRAG_OFF"]) .. "|r"
   end
-  GameTooltip:Show()
+  LaifUI.ShowTip(self, self.macro.name, text)
 end
 
 local dragButtons = {}
@@ -108,8 +107,10 @@ for i, macro in ipairs(C.MACROS) do
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetAllPoints()
   b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-  b.label = dragRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  local hl = b:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetAllPoints()
+  hl:SetColorTexture(0, 0.8, 1, 0.25)
+  b.label = dragRow:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.small)
   b.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
   b.label:SetText(macro.name)
   b:RegisterForDrag("LeftButton")
@@ -117,7 +118,7 @@ for i, macro in ipairs(C.MACROS) do
   b:SetScript("OnDragStart", PickUp)
   b:SetScript("OnClick", PickUp)
   b:SetScript("OnEnter", DragButtonOnEnter)
-  b:SetScript("OnLeave", GameTooltip_Hide)
+  b:SetScript("OnLeave", LaifUI.HideTip)
   dragButtons[i] = b
 end
 
@@ -141,9 +142,9 @@ for _, macro in ipairs(C.MACROS) do
 end
 
 -------------------------------------------------------------------------------
--- LaifHeal
+-- Heal
 -------------------------------------------------------------------------------
-page:Header("LaifHeal")
+page:Header("Heal")
 local healOn = Requires("macroHeal")
 Check(L["CON_USE_SPELLS"], L["CON_USE_SPELLS_TIP"], "useSpells", { enabledIf = healOn })
 
@@ -183,9 +184,9 @@ Check(L["CON_STOPCAST"], L["CON_STOPCAST_TIP"], "stopCast", { enabledIf = healOn
 Check(L["CON_CDRESET"], L["CON_CDRESET_TIP"], "cdReset", { enabledIf = healOn })
 
 -------------------------------------------------------------------------------
--- LaifMana
+-- Mana
 -------------------------------------------------------------------------------
-page:Header("LaifMana")
+page:Header("Mana")
 local manaOn = Requires("macroMana")
 local hasManaSpell = false
 for _, spell in ipairs(S.MANA) do
@@ -204,9 +205,9 @@ Check(L["CON_REJUV"], L["CON_REJUV_TIP"], "includeRejuvenation", { enabledIf = m
 Check(L["CON_WEAKEST_MANA"], L["CON_WEAKEST_MANA_TIP"], "weakestManaPotionFirst", { enabledIf = manaOn })
 
 -------------------------------------------------------------------------------
--- LaifFood / LaifDrink
+-- Food / Drink
 -------------------------------------------------------------------------------
-page:Header("LaifFood / LaifDrink")
+page:Header("Food / Drink")
 local foodOn = function() return C.IsEnabled() and (C.Get("macroFood") or C.Get("macroDrink")) end
 Check(L["CON_BUFF_FOOD"], L["CON_BUFF_FOOD_TIP"], "includeBuffFood", { enabledIf = foodOn })
 local buffOn = function() return foodOn() and C.Get("includeBuffFood") end

@@ -137,6 +137,18 @@ local STAT_NAMES = {
   { "Avoidance", "Avoid" }, { "Strength", "Str" }, { "Agility", "Agi" },
   { "Stamina", "Stam" }, { "Mastery", "Mast" },
 }
+-- German client: the enchant names above stay long (only stats and prefixes are shortened).
+if GetLocale() == "deDE" then
+  for _, p in ipairs({ "Verzauberung ", "Waffe - ", "Schultern - ", "Brust - ", "Stiefel - ", "Kopf - ", "Helm - " }) do
+    table.insert(ENCHANT_PREFIXES, #ENCHANT_PREFIXES, p)
+  end
+  for _, r in ipairs({ { "Kritische Trefferwertung", "Krit" }, { "Kritischer Trefferwert", "Krit" },
+    { "Vielseitigkeit", "Viels" }, { "Intelligenz", "Int" }, { "Intellekt", "Int" }, { "Vermeidung", "Verm" },
+    { "Stärke", "Stä" }, { "Beweglichkeit", "Bew" }, { "Ausdauer", "Ausd" }, { "Meisterschaft", "Meist" },
+    { "Tempo", "Tempo" } }) do
+    STAT_NAMES[#STAT_NAMES + 1] = r
+  end
+end
 
 local function PlainReplace(text, find, repl)
   local s, e = text:find(find, 1, true)
@@ -365,7 +377,12 @@ local function UpdateSlot(button, unit)
   if Opt("enchants") then
     if data.enchant then
       local text = data.enchant
-      if #text > 18 and not text:find("|c", 1, true) then text = text:sub(1, 18) end
+      if #text > 18 and not text:find("|c", 1, true) then
+        -- Cut at 18 bytes, but never inside a UTF-8 character (German umlauts).
+        local cut = 18
+        while cut > 1 and text:byte(cut + 1) and text:byte(cut + 1) >= 128 and text:byte(cut + 1) < 192 do cut = cut - 1 end
+        text = text:sub(1, cut)
+      end
       local quality = data.enchantAtlas and ("|A:" .. data.enchantAtlas .. ":12:12|a") or ""
       d.enchant:SetText(slot == INVSLOT_OFFHAND and (quality .. text) or (text .. quality))
     else
@@ -462,16 +479,17 @@ local ILVL_TIERS = { -- average item level -> color
   { 287, "ff8000" }, { 270, "a335ee" }, { 253, "0070dd" }, { 236, "1eff00" }, { 0, "fafafa" },
 }
 
+local inspectLevel   -- our font string on the inspect frame
 local function UpdateInspectItemLevel()
   local frame = InspectPaperDollItemsFrame
   if not (frame and InspectFrame and InspectFrame.unit) then return end
-  if not frame.LaifUIItemLevel then
-    frame.LaifUIItemLevel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline22")
-    frame.LaifUIItemLevel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -20)
-    frame.LaifUIItemLevel:SetPoint("BOTTOMLEFT", frame, "TOPRIGHT", -80, -67)
+  if not inspectLevel then
+    inspectLevel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline22")
+    inspectLevel:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, -20)
+    inspectLevel:SetPoint("BOTTOMLEFT", frame, "TOPRIGHT", -80, -67)
   end
   if not (enabled and Opt("inspect")) then
-    frame.LaifUIItemLevel:SetText("")
+    inspectLevel:SetText("")
     return
   end
   local ilvl = C_PaperDollInfo.GetInspectItemLevel(InspectFrame.unit) or 0
@@ -479,7 +497,7 @@ local function UpdateInspectItemLevel()
   for _, tier in ipairs(ILVL_TIERS) do
     if ilvl >= tier[1] then color = tier[2] break end
   end
-  frame.LaifUIItemLevel:SetFormattedText("|cff%s%d|r", color, ilvl)
+  inspectLevel:SetFormattedText("|cff%s%d|r", color, ilvl)
 end
 
 local inspectLevelScheduled = false

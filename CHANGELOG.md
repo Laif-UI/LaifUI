@@ -1,5 +1,42 @@
 # Laif UI
 
+## 1.25.0 (2026-12-05)
+
+New:
+- German translation for German clients (all texts, menus and messages).
+- Settings menu rebuilt with own widgets in the Laif UI look (no Blizzard templates
+  left): switches, sliders, dropdowns, buttons, cards per module.
+- Profession Knowledge is now "Knowledge Hunt": its panel has the Laif UI look, with a
+  settings button in the title bar.
+
+Changes:
+- Minimap button: left click opens the Laif UI settings, right click the Knowledge Hunt
+  panel.
+- New defaults (current settings of the author): arena frames scale and position, spell
+  history position and direction, key timer position, cursor ring, cooldown display
+  spacing and zoom, only the Heal macro on by default.
+- Debuff Blacklist: all 10-minute lockout debuffs of Bloodlust, Heroism, Time Warp,
+  Primal Rage, Fury of the Aspects, drums and Ancient Hysteria are on the list (added
+  once to existing lists too).
+- Damage meter: the ability breakdown (click on a name) shows without Blizzard's frame.
+- Auto Consumables macros are called Heal, Mana, Food, Drink, Bandage and ManaGem (old
+  "Laif..." macros are renamed and stay on the action bars).
+- Tooltip borders are removed from every tooltip (minimap buttons, addons, ...).
+- Key Timer: "Reset position" puts it back to its default position.
+
+Fixes:
+- Interrupt colors: the cast bars could stay grey after your interrupt was ready again.
+- Knowledge Hunt: professions are recognized in every client language.
+- Character panel: long enchant names are never cut inside a letter (umlauts).
+- Keystone short names of dungeons with umlauts in their name.
+- Damage meter title bar fades smoothly after a pause.
+
+Performance:
+- Interrupt color worked out once for all cast bars (no cooldown event per module).
+- Fewer per-frame updates in the damage meter fader, spell history, cursor ring and
+  cooldown display warnings; no garbage per tick.
+- Less state written onto Blizzard's frames (taint safety).
+
 ## 1.24.1 (2026-12-05)
 
 Changes:

@@ -77,7 +77,11 @@ local KICKS = {
   116705, 96231, 15487, 351338, 19647, 132409,
 }
 
-local kickSpell, kickScanned
+-- The color is worked out once per cooldown change (not per cast bar); modules that
+-- color bars register with LaifUI.OnKickChanged and repaint only when it changes.
+local kickSpell, kickScanned, kickColor
+local kickListeners = {}
+
 local function FindKick()
   kickScanned = true
   kickSpell = nil
@@ -89,16 +93,69 @@ local function FindKick()
   end
 end
 
-local kickEvents = CreateFrame("Frame")
-kickEvents:RegisterEvent("SPELLS_CHANGED")
-kickEvents:SetScript("OnEvent", FindKick)
-
-function LaifUI.KickColor()
+local function ComputeKick()
   if not kickScanned then FindKick() end
   if not kickSpell then return LaifUI.KICK_NONE end
   local info = C_Spell.GetSpellCooldown(kickSpell)
-  if info and info.isActive and not info.isOnGCD then return LaifUI.KICK_CD end
+  local active, gcd = info and info.isActive, info and info.isOnGCD
+  if issecretvalue and (issecretvalue(active) or issecretvalue(gcd)) then return LaifUI.KICK_READY end
+  if active and not gcd then return LaifUI.KICK_CD end
   return LaifUI.KICK_READY
+end
+
+-- A cooldown running out on its own fires no event: while the interrupt is on
+-- cooldown, one timer checks again when it should be ready.
+local kickTimerToken, kickReadyAt = 0, nil
+local UpdateKick
+local function ScheduleKickReady()
+  local info = kickSpell and C_Spell.GetSpellCooldown(kickSpell)
+  local start, duration = info and info.startTime, info and info.duration
+  if type(start) ~= "number" or type(duration) ~= "number"
+    or (issecretvalue and (issecretvalue(start) or issecretvalue(duration))) then return end
+  local readyAt = start + duration
+  local left = readyAt - GetTime()
+  if left <= 0 or readyAt == kickReadyAt then return end  -- already scheduled
+  kickReadyAt = readyAt
+  kickTimerToken = kickTimerToken + 1
+  local token = kickTimerToken
+  C_Timer.After(left + 0.05, function() if token == kickTimerToken then UpdateKick() end end)
+end
+
+function UpdateKick()
+  local color = ComputeKick()
+  if color == LaifUI.KICK_CD then ScheduleKickReady() end
+  if color == kickColor then return end
+  kickColor = color
+  for _, fn in ipairs(kickListeners) do fn(color) end
+end
+
+local kickEvents = CreateFrame("Frame")
+kickEvents:SetScript("OnEvent", function(_, event)
+  if event == "SPELLS_CHANGED" then FindKick() end
+  -- Only while something listens (registered by OnKickChanged).
+  if #kickListeners > 0 then UpdateKick() end
+end)
+kickEvents:RegisterEvent("SPELLS_CHANGED")
+
+-- Worked out fresh (one API call) when a bar starts a cast, so it is never stale.
+function LaifUI.KickColor()
+  UpdateKick()
+  return kickColor
+end
+
+function LaifUI.OnKickChanged(fn)
+  kickListeners[#kickListeners + 1] = fn
+  kickEvents:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+end
+
+-- Alpha from a boolean that may be secret (WoW 12) or nil: secret values go to the
+-- widget (it may read them), plain ones are tested here.
+function LaifUI.AlphaIf(region, value)
+  if issecretvalue and issecretvalue(value) then
+    region:SetAlphaFromBoolean(value, 1, 0)
+  else
+    region:SetAlpha(value and 1 or 0)
+  end
 end
 
 -- Crafted gear has no upgrade track; instead its crafting rank as Blizzard's quality
@@ -216,25 +273,28 @@ LaifUI.mainPage = mainPage
 mainPage.navTitle = L["CAT_GENERAL"]  -- navigation: "General" below the "Laif UI" heading
 mainPage.heading:SetText(L["CAT_GENERAL"])
 
+-- One card per module: its switch (name), a link to its own page if it has one, then
+-- its options. Buttons of one module sit side by side in one row.
 local function AddModuleRows(page, def)
-  local label = def.label
-  if def.page then
-    -- Modules with many settings have their own page (listed below the category).
-    label = label .. "  |cff888888(" .. string.format(L["MORE_SETTINGS"], def.page.title) .. ")|r"
-  end
-  page:Space(4)
-  page:Check(label, def.tooltip,
+  page:BeginCard()
+  local row = page:Check(def.label, def.tooltip,
     function() return LaifUI.IsEnabled(def.key) end,
     function(value)
       LaifUIDB[def.key] = value
       ApplyModule(def, value)
       if def.page then def.page:Refresh() end
     end,
-    { tipTitle = def.label })
+    { title = true, tipTitle = def.label })
+  if def.page then
+    local link = LaifUI.CreateButton(row, L["SETTINGS_LINK"], nil, 20)
+    link:SetPoint("RIGHT", 0, 0)
+    link:SetScript("OnClick", function() LaifUI.OpenPage(def.page) end)
+  end
   local function ModuleOn() return LaifUI.IsEnabled(def.key) end
   local function Changed(opt)
     if def.OnOptionChanged then def.OnOptionChanged(opt.key) end
   end
+  local buttons = {}
   for _, opt in ipairs(def.options or {}) do
     local optKey = def.key .. "." .. opt.key
     if opt.type == "slider" then
@@ -243,22 +303,8 @@ local function AddModuleRows(page, def)
         function(value) LaifUIDB[optKey] = value Changed(opt) end,
         { indent = 1, format = opt.format, enabledIf = ModuleOn })
     elseif opt.type == "button" then
-      local row = page:Frame(28, { indent = 1 })
-      local button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-      button:SetSize(opt.width or 200, 22)
-      button:SetPoint("LEFT", 0, 0)
-      button:SetText(opt.label)
-      button:SetScript("OnClick", function() if ModuleOn() then opt.onClick() end end)
-      if opt.tooltip then
-        button:SetScript("OnEnter", function(self)
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-          GameTooltip:SetText(opt.label, 1, 1, 1)
-          GameTooltip:AddLine(opt.tooltip, nil, nil, nil, true)
-          GameTooltip:Show()
-        end)
-        button:SetScript("OnLeave", GameTooltip_Hide)
-      end
-      page:OnRefresh(function() button:SetEnabled(ModuleOn()) end)
+      buttons[#buttons + 1] = { text = opt.label, tooltip = opt.tooltip, width = opt.width,
+        onClick = function() if ModuleOn() then opt.onClick() end end }
     else
       page:Check(opt.label, opt.tooltip,
         function() return LaifUI.GetOption(def.key, opt.key) end,
@@ -266,6 +312,14 @@ local function AddModuleRows(page, def)
         { indent = 1, small = true, enabledIf = ModuleOn })
     end
   end
+  if #buttons > 0 then
+    page:Space(4)
+    local made = { page:Buttons(buttons, { indent = 1 }) }
+    page:OnRefresh(function()
+      for _, b in ipairs(made) do b:SetEnabled(ModuleOn()) end
+    end)
+  end
+  page:EndCard()
 end
 
 local function BuildOptions()
@@ -300,18 +354,16 @@ local function BuildOptions()
   -- an entry with a button that opens it.
   local stub = CreateFrame("Frame")
   stub.name = mainPage.title
-  local heading = stub:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  local heading = stub:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.title)
   heading:SetPoint("TOPLEFT", 16, -16)
   heading:SetText(mainPage.title)
-  local note = stub:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local note = stub:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.normal)
   note:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -12)
   note:SetWidth(520)
   note:SetJustifyH("LEFT")
   note:SetText(L["SETTINGS_STUB_NOTE"])
-  local button = CreateFrame("Button", nil, stub, "UIPanelButtonTemplate")
-  button:SetSize(220, 26)
+  local button = LaifUI.CreateButton(stub, L["SETTINGS_OPEN_WINDOW"], 240, 26)
   button:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-  button:SetText(L["SETTINGS_OPEN_WINDOW"])
   button:SetScript("OnClick", function() LaifUI.OpenSettings() end)
   local category = Settings.RegisterCanvasLayoutCategory(stub, mainPage.title)
   Settings.RegisterAddOnCategory(category)

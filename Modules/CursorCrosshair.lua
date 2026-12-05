@@ -16,9 +16,9 @@ local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
 local RINGS = { thin = MEDIA .. "RingThin", medium = MEDIA .. "RingMedium", thick = MEDIA .. "RingThick" }
 
 local DEFAULTS = {
-  ring = true, ringSize = 48, ringStyle = "medium", ringColor = "class", ringAlpha = 70,
+  ring = true, ringSize = 24, ringStyle = "thin", ringColor = "cyan", ringAlpha = 50,
   ringCombat = false, ringHideMouselook = true,
-  cross = true, crossSize = 40, crossThickness = 2, crossGap = 0, crossColor = "class",
+  cross = false, crossSize = 40, crossThickness = 2, crossGap = 0, crossColor = "class",
   crossAlpha = 80, crossCombat = false, crossOutline = true,
 }
 
@@ -75,6 +75,8 @@ local function RingWanted()
   return true
 end
 
+-- Re-anchored only when the cursor (or the UI scale) moved.
+local lastX, lastY, lastScale
 ring:SetScript("OnUpdate", function(self)
   if Get("ringHideMouselook") and IsMouselooking and IsMouselooking() then
     self.tex:SetAlpha(0)
@@ -83,6 +85,8 @@ ring:SetScript("OnUpdate", function(self)
   self.tex:SetAlpha(1)
   local x, y = GetCursorPosition()
   local scale = UIParent:GetEffectiveScale()
+  if x == lastX and y == lastY and scale == lastScale then return end
+  lastX, lastY, lastScale = x, y, scale
   self:ClearAllPoints()
   self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
 end)

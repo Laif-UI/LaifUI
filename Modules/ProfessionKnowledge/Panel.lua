@@ -11,14 +11,14 @@ local ItemName, ZoneName = ns.ItemName, ns.ZoneName
 local PANEL_NAME     = "LaifUIProfessionKnowledgePanel"
 local PANEL_WIDTH    = 460
 local PANEL_HEIGHT   = 560
-local CONTENT_WIDTH  = PANEL_WIDTH - 46  -- room for the scroll bar
+local CONTENT_WIDTH  = PANEL_WIDTH - 36  -- room for the scroll bar
 local HEADER_HEIGHT  = 30
 local SUB_HEIGHT     = 22
 local ITEM_HEIGHT    = 34
 local PROF_SPACING   = 10
 
-local ICON_READY     = "Interface\\RaidFrame\\ReadyCheck-Ready"
-local ICON_NOT_READY = "Interface\\RaidFrame\\ReadyCheck-NotReady"
+local F = LaifUI.FONTS
+local ACCENT = { 0, 0.8, 1 }
 local ICON_UNKNOWN   = 134400  -- question mark
 
 local panel, content, summaryText, emptyText
@@ -113,21 +113,23 @@ local function CreateItemRow()
   hl:SetAllPoints()
   hl:SetColorTexture(1, 1, 1, 0.06)
 
+  -- Status: a small square, cyan = missing, grey = done.
   r.status = r:CreateTexture(nil, "ARTWORK")
-  r.status:SetSize(14, 14)
-  r.status:SetPoint("LEFT", 12, 0)
+  r.status:SetSize(6, 6)
+  r.status:SetPoint("LEFT", 14, 0)
 
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(26, 26)
-  r.icon:SetPoint("LEFT", r.status, "RIGHT", 6, 0)
+  r.icon:SetPoint("LEFT", r.status, "RIGHT", 10, 0)
+  r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-  r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  r.name = r:CreateFontString(nil, "OVERLAY", F.normal)
   r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, -1)
   r.name:SetPoint("RIGHT", r, "RIGHT", -4, 0)
   r.name:SetJustifyH("LEFT")
   r.name:SetWordWrap(false)
 
-  r.info = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  r.info = r:CreateFontString(nil, "OVERLAY", F.small)
   r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 1)
   r.info:SetPoint("RIGHT", r, "RIGHT", -4, 0)
   r.info:SetJustifyH("LEFT")
@@ -145,16 +147,22 @@ local function CreateHeaderRow()
 
   local bg = r:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
-  bg:SetColorTexture(1, 1, 1, 0.07)
+  bg:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.08)
+  local bar = r:CreateTexture(nil, "ARTWORK")
+  bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.8)
+  bar:SetPoint("TOPLEFT")
+  bar:SetPoint("BOTTOMLEFT")
+  bar:SetWidth(2)
 
   r.icon = r:CreateTexture(nil, "ARTWORK")
-  r.icon:SetSize(22, 22)
-  r.icon:SetPoint("LEFT", 4, 0)
+  r.icon:SetSize(20, 20)
+  r.icon:SetPoint("LEFT", 10, 0)
+  r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
-  r.name = r:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  r.name = r:CreateFontString(nil, "OVERLAY", F.cardTitle)
   r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
 
-  r.progress = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  r.progress = r:CreateFontString(nil, "OVERLAY", F.white)
   r.progress:SetPoint("RIGHT", -8, 0)
   return r
 end
@@ -162,8 +170,8 @@ end
 local function CreateSubRow()
   local r = CreateFrame("Frame", nil, content)
   r:SetSize(CONTENT_WIDTH, SUB_HEIGHT)
-  r.text = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  r.text:SetPoint("BOTTOMLEFT", 10, 3)
+  r.text = r:CreateFontString(nil, "OVERLAY", F.header)
+  r.text:SetPoint("BOTTOMLEFT", 12, 3)
   return r
 end
 
@@ -193,15 +201,16 @@ end
 -- Content
 -------------------------------------------------------------------------------
 local function ProgressColor(done, total)
-  if total > 0 and done == total then return "|cff00ff00" end
-  return "|cffffd200"
+  if total > 0 and done == total then return "|cff40ff70" end
+  return "|cffffffff"
 end
 
 local function FillItemRow(r, e)
   local v = e.v
   r.entry = e
   r.target = WaypointTarget(v, e.isBook)
-  r.status:SetTexture(e.done and ICON_READY or ICON_NOT_READY)
+  if e.done then r.status:SetColorTexture(0.4, 0.4, 0.42, 1)
+  else r.status:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1) end
   r.icon:SetTexture(GetItemIconByID(v.itemId) or ICON_UNKNOWN)
   r.icon:SetDesaturated(e.done)
   r.name:SetText(e.name)
@@ -214,7 +223,7 @@ local function FillItemRow(r, e)
     if e.isBook then
       r.info:SetText(BookSource(v))
     else
-      r.info:SetText(string.format("|cffadd8e6%s|r  %.1f, %.1f", e.zone, v.x, v.y))
+      r.info:SetText(string.format("|cff80e6ff%s|r  %.1f, %.1f", e.zone, v.x, v.y))
     end
     r.info:SetTextColor(0.75, 0.75, 0.75)
   end
@@ -243,7 +252,7 @@ local function Refresh(force)
   for profName in pairs(ns.ProfData) do
     if profNames[profName] then profs[#profs + 1] = profName end
   end
-  table.sort(profs)
+  table.sort(profs, function(a, b) return ns.ProfDisplayName(a) < ns.ProfDisplayName(b) end)
 
   -- Bag and loot events arrive often while the panel is open; most change nothing.
   local signature = CollectionSignature(profs)
@@ -264,7 +273,7 @@ local function Refresh(force)
     local h = Acquire("header", y)
     local icon = profNames[profName]
     h.icon:SetTexture(type(icon) == "number" and icon or ICON_UNKNOWN)
-    h.name:SetText(profName)
+    h.name:SetText(ns.ProfDisplayName(profName))
     h.progress:SetText(ProgressColor(done, total) .. done .. "/" .. total .. "|r")
     y = y + HEADER_HEIGHT
 
@@ -346,40 +355,28 @@ local function RestorePosition()
 end
 
 local function CreatePanel()
-  panel = CreateFrame("Frame", PANEL_NAME, UIParent, "BasicFrameTemplateWithInset")
-  panel:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
-  panel:SetFrameStrata("HIGH")
-  panel:SetClampedToScreen(true)
-  panel:SetMovable(true)
-  panel:EnableMouse(true)
-  panel:RegisterForDrag("LeftButton")
-  panel:SetScript("OnDragStart", panel.StartMoving)
-  panel:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
+  panel = LaifUI.CreateWindow(PANEL_NAME, L["PK_ADDON_NAME"], PANEL_WIDTH, PANEL_HEIGHT)
+  panel:Hide()
+  panel.titleBar:SetScript("OnDragStop", function()
+    panel:StopMovingOrSizing()
     SavePosition()
   end)
-  panel:Hide()
-  tinsert(UISpecialFrames, PANEL_NAME)  -- close with Escape
 
-  local title = panel.TitleText
-  if not title then
-    title = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOP", 0, -5)
-  end
-  title:SetText(L["PK_ADDON_NAME"])
+  -- Settings of the module (map pins, ...), left of the close button.
+  local settings = LaifUI.CreateButton(panel.titleBar, L["PK_HELP_CONFIG"], nil, 20)
+  settings:SetPoint("RIGHT", panel.closeButton, "LEFT", -4, 0)
+  settings:SetScript("OnClick", function() if ns.OpenSettings then ns.OpenSettings() end end)
 
-  summaryText = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  summaryText:SetPoint("TOPLEFT", 16, -34)
+  summaryText = panel:CreateFontString(nil, "OVERLAY", F.white)
+  summaryText:SetPoint("TOPLEFT", 14, -40)
 
-  local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 10, -56)
-  scroll:SetPoint("BOTTOMRIGHT", -32, 10)
-
-  content = CreateFrame("Frame", nil, scroll)
+  content = CreateFrame("Frame", nil, panel)
   content:SetSize(CONTENT_WIDTH, 1)
-  scroll:SetScrollChild(content)
+  local scroll = LaifUI.CreateScroll(panel, 40, content)
+  scroll:SetPoint("TOPLEFT", 10, -62)
+  scroll:SetPoint("BOTTOMRIGHT", -20, 10)
 
-  emptyText = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+  emptyText = panel:CreateFontString(nil, "OVERLAY", F.note)
   emptyText:SetPoint("CENTER", 0, 0)
   emptyText:SetWidth(PANEL_WIDTH - 60)
   emptyText:SetText(L["PK_PANEL_NO_PROFESSIONS"])

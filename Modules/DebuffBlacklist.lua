@@ -19,11 +19,29 @@ local enabled = false
 local hooked = false
 local knownHidden = {}  -- auraInstanceID -> true/false, for debuffs we could read
 
+-- The 10-minute lockout debuffs of Bloodlust, Heroism, Time Warp, Primal Rage, Fury of
+-- the Aspects, drums and similar effects. On the list by default; added once to
+-- existing lists too (removing one afterwards sticks).
+local LUST_DEBUFFS = {
+  57724,   -- Sated (Bloodlust)
+  57723,   -- Exhaustion (Heroism, drums)
+  80354,   -- Temporal Displacement (Time Warp)
+  390435,  -- Exhaustion (Fury of the Aspects)
+  264689,  -- Fatigued (Primal Rage, hunter pets)
+  95809,   -- Insanity (Ancient Hysteria)
+  160455,  -- Fatigued (Netherwinds / drums)
+}
+local LUST_VERSION = 1
+
 local function List()
   local list = LaifUIDB.debuffBlacklistList
   if type(list) ~= "table" then
     list = {}
     LaifUIDB.debuffBlacklistList = list
+  end
+  if (LaifUIDB.debuffBlacklistLust or 0) < LUST_VERSION then
+    for _, id in ipairs(LUST_DEBUFFS) do list[id] = true end
+    LaifUIDB.debuffBlacklistLust = LUST_VERSION
   end
   return list
 end
@@ -235,17 +253,16 @@ local function Row(i)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(20, 20)
   row.icon:SetPoint("LEFT", 0, 0)
-  row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  row.text = row:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.normal)
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-  row.remove = CreateFrame("Button", nil, row, "UIPanelCloseButtonNoScripts")
-  row.remove:SetSize(22, 22)
+  row.remove = LaifUI.CreateButton(row, L["DB_REMOVE"], 80, 20)
   row.remove:SetPoint("LEFT", row, "LEFT", 380, 0)
   row.remove:SetScript("OnClick", RemoveEntry)
   rows[i] = row
   return row
 end
 
-local empty = area:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+local empty = area:CreateFontString(nil, "ARTWORK", LaifUI.FONTS.note)
 empty:SetPoint("TOPLEFT", 0, -4)
 empty:SetText(L["DB_EMPTY"])
 

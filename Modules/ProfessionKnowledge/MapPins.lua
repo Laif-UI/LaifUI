@@ -82,7 +82,7 @@ local function RebuildMissing()
     if own or showAll then
       for _, v in ipairs(treasures) do
         if not C_QuestLog.IsQuestFlaggedCompleted(v.id) then
-          missing[#missing + 1] = { v = v, prof = profName, own = own }
+          missing[#missing + 1] = { v = v, prof = ns.ProfDisplayName(profName), own = own }
           idSum = idSum + v.id
           if own then ownCount = ownCount + 1 end
         end

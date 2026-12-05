@@ -5,36 +5,38 @@ local S = ns.ConsumableSpells
 
 -- Auto Consumables (Retail)
 -- Keeps general macros up to date with the best heal, potion, food, drink and bandage in
--- the bags: LaifHeal, LaifMana, LaifFood, LaifDrink, LaifBandage, LaifManaGem.
+-- the bags: Heal, Mana, Food, Drink, Bandage, ManaGem.
 -- The macros are only edited out of combat and only when their text actually changes.
 
 local MODULE = "consumables"
 local C = {}
 ns.Consumables = C
 
+-- old: the name before 1.25 ("LaifHeal" ...); such a macro is renamed, so it stays on
+-- the action bars.
 C.MACROS = {
-  { key = "macroHeal",    name = "LaifHeal" },
-  { key = "macroMana",    name = "LaifMana" },
-  { key = "macroFood",    name = "LaifFood" },
-  { key = "macroDrink",   name = "LaifDrink" },
-  { key = "macroBandage", name = "LaifBandage" },
-  { key = "macroGem",     name = "LaifManaGem" },
+  { key = "macroHeal",    name = "Heal",    old = "LaifHeal" },
+  { key = "macroMana",    name = "Mana",    old = "LaifMana" },
+  { key = "macroFood",    name = "Food",    old = "LaifFood" },
+  { key = "macroDrink",   name = "Drink",   old = "LaifDrink" },
+  { key = "macroBandage", name = "Bandage", old = "LaifBandage" },
+  { key = "macroGem",     name = "ManaGem", old = "LaifManaGem" },
 }
 
 C.BUFF_KINDS = { "primary", "crit", "haste", "mastery", "vers", "other" }
 
 local DEFAULTS = {
-  macroHeal = true, macroMana = true, macroFood = true, macroDrink = true,
-  macroBandage = true, macroGem = false,
-  -- LaifHeal
+  macroHeal = true, macroMana = false, macroFood = false, macroDrink = false,
+  macroBandage = false, macroGem = false,
+  -- Heal
   useSpells = true, useHealthstones = true, healthstoneLast = false,
   usePotions = true, weakestPotionFirst = false, useDelight = true,
   witheringPotion = false, witheringDreams = false, injector = false, soulburn = false,
   stopCast = false, cdReset = true,
-  -- LaifMana
+  -- Mana
   useManaSpells = true, useManaGems = true, skipGemOnCooldown = false,
   includeRejuvenation = true, weakestManaPotionFirst = false,
-  -- LaifFood / LaifDrink
+  -- Food / Drink
   includeBuffFood = false, buffFoodOnlyWhenMissing = false,
   weakestFoodFirst = false, weakestDrinkFirst = false,
 }
@@ -600,9 +602,12 @@ end
 -- every action bar refresh).
 local written = {}  -- [macro name] = text written this session (in case WoW normalizes the body)
 
-local function WriteMacro(name, text)
+local function WriteMacro(name, text, old)
   local index = GetMacroIndexByName(name)
-  if index == 0 then
+  local oldIndex = old and GetMacroIndexByName(old) or 0
+  if index == 0 and oldIndex ~= 0 then
+    EditMacro(oldIndex, name, nil, text)  -- rename (keeps its action bar slots)
+  elseif index == 0 then
     if GetNumMacros() >= MaxAccountMacros() then
       if not reportedFull[name] then
         reportedFull[name] = true
@@ -620,6 +625,9 @@ end
 local function DeleteMacroNow(name)
   if GetMacroIndexByName(name) ~= 0 then DeleteMacro(name) end
   written[name] = nil
+  for _, macro in ipairs(C.MACROS) do
+    if macro.name == name and macro.old and GetMacroIndexByName(macro.old) ~= 0 then DeleteMacro(macro.old) end
+  end
 end
 
 local function RebuildAll()
@@ -630,7 +638,7 @@ local function RebuildAll()
     if Get(macro.key) then
       local text, preview = BUILDERS[macro.key]()
       C.preview[macro.key] = preview
-      WriteMacro(macro.name, text)
+      WriteMacro(macro.name, text, macro.old)
     else
       C.preview[macro.key] = nil
     end

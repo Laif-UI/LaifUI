@@ -31,8 +31,13 @@ local enabled = false
 local unlocked = false
 local dragging = false
 
+local HOME = { point = "RIGHT", x = -106, y = 221 }  -- default position
+
 local function DB()
-  if type(LaifUIDB.keyTimerSettings) ~= "table" then LaifUIDB.keyTimerSettings = {} end
+  -- New installs start right of the screen center (point nil = on top of the objective tracker).
+  if type(LaifUIDB.keyTimerSettings) ~= "table" then
+    LaifUIDB.keyTimerSettings = { point = HOME.point, x = HOME.x, y = HOME.y }
+  end
   return LaifUIDB.keyTimerSettings
 end
 
@@ -130,7 +135,7 @@ local function ReadKey()
           percent = total > 0 and math.min(100, count / total * 100) or 0,
         }
       else
-        local bossName = (info.description or "?"):gsub("%s+[Dd]efeated$", "")
+        local bossName = (info.description or "?"):gsub("%s+[Dd]efeated$", ""):gsub("%s+besiegt$", "")
         key.bosses[#key.bosses + 1] = { id = id, name = bossName, completed = info.completed }
       end
     end
@@ -214,13 +219,17 @@ end
 
 local function Color(fs, c) fs:SetTextColor(c[1], c[2], c[3]) end
 
+-- Refresh runs every second (10x while unlocked): only touch the frame when a setting changed.
+local look = {}
 local function ApplyLook()
-  frame:SetScale(Get("scale"))
-  frame:SetWidth(Get("width"))
+  local scale, width, background, value = Get("scale"), Get("width"), Get("background"), Get("texture")
+  if look.scale == scale and look.width == width and look.background == background and look.texture == value then return end
+  look.scale, look.width, look.background, look.texture = scale, width, background, value
+  frame:SetScale(scale)
+  frame:SetWidth(width)
   frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
   frame:SetBackdropColor(0.04, 0.04, 0.05, Get("background"))
   frame:SetBackdropBorderColor(0, 0, 0, math.min(1, Get("background") + 0.2))
-  local value = Get("texture")
   local path = LaifUI.BarTexturePath and value ~= "default" and LaifUI.BarTexturePath(value) or "Interface\\Buttons\\WHITE8X8"
   for _, bar in ipairs({ timeBar, forcesBar }) do bar:SetStatusBarTexture(path) end
 end
@@ -572,10 +581,10 @@ end
 page:Text(L["KT_PAGE_NOTE"], { font = "GameFontDisableSmall", height = 30 })
 page:Header(L["KT_PAGE_POSITION"])
 local moveRow = page:Frame(30)
-local moveButton = CreateFrame("Button", nil, moveRow, "UIPanelButtonTemplate")
+local moveButton = LaifUI.CreateButton(moveRow)
 moveButton:SetSize(200, 24)
 moveButton:SetPoint("LEFT", 0, 0)
-local resetButton = CreateFrame("Button", nil, moveRow, "UIPanelButtonTemplate")
+local resetButton = LaifUI.CreateButton(moveRow)
 resetButton:SetSize(160, 24)
 resetButton:SetPoint("LEFT", moveButton, "RIGHT", 8, 0)
 resetButton:SetText(L["KT_RESET"])
@@ -585,7 +594,7 @@ moveButton:SetScript("OnClick", function()
 end)
 resetButton:SetScript("OnClick", function()
   local db = DB()
-  db.point, db.x, db.y = nil, nil, nil
+  db.point, db.x, db.y = HOME.point, HOME.x, HOME.y
   if enabled then Refresh() end
 end)
 page:OnRefresh(function()

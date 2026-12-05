@@ -235,22 +235,49 @@ BookData["Tailoring"] = {
 ns.BookData = BookData  -- used by Panel.lua
 
 -- PROF DETECTION
--- Returns { [professionName] = iconFileID } for the learned primary professions
+-- The data is keyed by the English profession names; the player's professions are
+-- matched by their skill line, so this works in every client language.
+local SKILL_LINES = {
+  [171] = "Alchemy", [164] = "Blacksmithing", [333] = "Enchanting", [202] = "Engineering",
+  [182] = "Herbalism", [773] = "Inscription", [755] = "Jewelcrafting", [165] = "Leatherworking",
+  [186] = "Mining", [393] = "Skinning", [197] = "Tailoring",
+}
+local KEY_SKILL_LINE = {}
+for id, key in pairs(SKILL_LINES) do KEY_SKILL_LINE[key] = id end
+local displayNames = {}  -- [English key] = name in the client's language
+
+-- Returns { [English profession name] = iconFileID } for the learned primary professions
 -- (treasures and books exist only for primary professions).
 local function GetPlayerProfNames()
   local profNames = {}
-  local p1, p2 = GetProfessions()
-  if p1 then
-    local name, icon = GetProfessionInfo(p1)
-    if name then profNames[name] = icon or true end
-  end
-  if p2 then
-    local name, icon = GetProfessionInfo(p2)
-    if name then profNames[name] = icon or true end
+  local primary = { GetProfessions() }  -- [1], [2] = primary professions (either may be nil)
+  for i = 1, 2 do
+    local index = primary[i]
+    if index then
+      local name, icon, _, _, _, _, skillLine = GetProfessionInfo(index)
+      local key = SKILL_LINES[skillLine] or name
+      if key then
+        profNames[key] = icon or true
+        if name then displayNames[key] = name end
+      end
+    end
   end
   return profNames
 end
 ns.GetPlayerProfNames = GetPlayerProfNames
+
+-- Profession name in the client's language (also for professions not learned).
+function ns.ProfDisplayName(key)
+  local name = displayNames[key]
+  if name then return name end
+  local id = KEY_SKILL_LINE[key]
+  if id and C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName then
+    name = C_TradeSkillUI.GetTradeSkillDisplayName(id)
+  end
+  if type(name) ~= "string" or name == "" then name = key end
+  displayNames[key] = name
+  return name
+end
 
 -- PRE-CACHE ALL ITEM DATA (names and icons load asynchronously)
 function ns.PrecacheTrackerItems()

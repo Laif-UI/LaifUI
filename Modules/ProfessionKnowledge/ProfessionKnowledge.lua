@@ -31,7 +31,7 @@ local function InitDB()
   for k, v in pairs(DB_DEFAULTS) do
     if db[k] == nil then db[k] = v end
   end
-  if type(db.minimap) ~= "table" then db.minimap = { hide = false } end
+  if type(db.minimap) ~= "table" then db.minimap = { hide = false, minimapPos = 137 } end
   ns.PKDB = db
 end
 
@@ -67,6 +67,7 @@ page:Check(L["PK_OPT_MINIMAPBUTTON"], L["PK_OPT_MINIMAPBUTTON_TIP"],
 local function OpenSettings()
   LaifUI.OpenPage(page)
 end
+ns.OpenSettings = OpenSettings  -- the "Settings" button of the collection panel
 
 -------------------------------------------------------------------------------
 -- Slash commands
@@ -117,13 +118,12 @@ end
 -------------------------------------------------------------------------------
 -- Minimap button (LibDataBroker + LibDBIcon) and addon compartment
 -------------------------------------------------------------------------------
+-- Left click: the Laif UI settings; right click: the collection panel.
 local function OnButtonClick(button)
-  if not ns.pkEnabled then
-    LaifUI.OpenSettings()
-  elseif button == "RightButton" then
-    OpenSettings()
-  else
+  if button == "RightButton" and ns.pkEnabled then
     ns.TogglePanel()
+  else
+    LaifUI.ToggleSettings()
   end
 end
 
@@ -137,7 +137,7 @@ local function RegisterButtons()
   registered = true
   local ldb = LibStub("LibDataBroker-1.1"):NewDataObject(LDB_NAME, {
     type  = "data source",
-    label = L["PK_ADDON_NAME"],
+    label = L["ADDON_NAME"],
     icon  = ICON,
     OnClick = function(_, button) OnButtonClick(button) end,
     OnTooltipShow = function(tt)
@@ -152,7 +152,7 @@ local function RegisterButtons()
   -- click opens the Laif UI settings instead.
   if AddonCompartmentFrame and AddonCompartmentFrame.RegisterAddon then
     AddonCompartmentFrame:RegisterAddon({
-      text                = L["PK_ADDON_NAME"],
+      text                = L["ADDON_NAME"],
       icon                = ICON,
       notCheckable        = true,
       registerForAnyClick = true,

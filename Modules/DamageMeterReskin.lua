@@ -77,17 +77,24 @@ end
 
 local fader = CreateFrame("Frame")
 fader:Hide()
+-- Every frame only while a title bar fades; otherwise the mouse is checked 20 times a second.
+local fadeStep, fading, sinceCheck = 0, false, 0
+local function FadeWindow(window)
+  if not window:IsVisible() then return end
+  local target = (window:IsMouseOver() or MenuOpen(window)) and 1 or 0
+  local alpha = headerAlpha[window] or 0
+  if alpha ~= target then
+    alpha = alpha < target and math.min(target, alpha + fadeStep) or math.max(target, alpha - fadeStep)
+    SetHeaderAlpha(window, alpha)
+    if alpha ~= target then fading = true end
+  end
+end
 fader:SetScript("OnUpdate", function(_, elapsed)
-  local step = elapsed / FADE_TIME
-  ForEachWindow(function(window)
-    if not window:IsVisible() then return end
-    local target = (window:IsMouseOver() or MenuOpen(window)) and 1 or 0
-    local alpha = headerAlpha[window] or 0
-    if alpha ~= target then
-      alpha = alpha < target and math.min(target, alpha + step) or math.max(target, alpha - step)
-      SetHeaderAlpha(window, alpha)
-    end
-  end)
+  sinceCheck = sinceCheck + elapsed
+  if not fading and sinceCheck < 0.05 then return end
+  fadeStep = elapsed / FADE_TIME  -- one frame of fading (no jump after a pause)
+  sinceCheck, fading = 0, false
+  ForEachWindow(FadeWindow)
 end)
 
 local function UpdateHeaderMode()
@@ -225,6 +232,24 @@ end
 -------------------------------------------------------------------------------
 -- Windows
 -------------------------------------------------------------------------------
+-- The ability breakdown (click on a name): Blizzard's framed background is made
+-- invisible (it stays, the list is anchored to it) and a flat dark one is shown.
+local sourceBg = setmetatable({}, { __mode = "k" })  -- [source window] = our texture
+local function SkinSourceWindow(window)
+  local src = window.GetSourceWindow and window:GetSourceWindow()
+  local blizzard = src and src.GetBackground and src:GetBackground()
+  if not blizzard then return end
+  local bg = sourceBg[src]
+  if enabled and not bg then
+    bg = src:CreateTexture(nil, "BACKGROUND", nil, -1)
+    bg:SetAllPoints(blizzard)
+    bg:SetColorTexture(0.05, 0.05, 0.06, 0.85)
+    sourceBg[src] = bg
+  end
+  blizzard:SetAlpha(enabled and 0 or 1)
+  if bg then bg:SetShown(enabled) end
+end
+
 local function SkinWindow(window)
   if not window or not window.Header then return end
   if enabled then
@@ -234,6 +259,7 @@ local function SkinWindow(window)
     window.Header:SetAlpha(1)
     window:SetAlpha(BlizzardWindowAlpha())
   end
+  SkinSourceWindow(window)
 end
 
 local function ApplyAll()

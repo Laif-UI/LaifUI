@@ -68,8 +68,9 @@ local function CreateLabel(dialog, anchor, offsetY, size)
   return fs
 end
 
+local labels = {}  -- [dialog] = our texts (kept outside Blizzard's frames)
 local function GetLabels(dialog)
-  local t = dialog.LaifUIQueueTimer
+  local t = labels[dialog]
   if not t then
     t = {}
     t.header = CreateLabel(dialog, dialog.label, 0, 15)
@@ -77,7 +78,7 @@ local function GetLabels(dialog)
     t.timer  = CreateLabel(dialog, t.header, -5, 24)
     t.name   = CreateLabel(dialog, t.timer, -4, 15)
     t.status = CreateLabel(dialog, t.name, -3, 11)
-    dialog.LaifUIQueueTimer = t
+    labels[dialog] = t
   end
   return t
 end
@@ -106,7 +107,7 @@ end
 
 -- Give Blizzard its dialog back.
 local function RestoreDialog(dialog)
-  local t = dialog and dialog.LaifUIQueueTimer
+  local t = dialog and labels[dialog]
   if not t or not t.shown then return end
   t.shown, t.secs = false, nil
   t.header:Hide(); t.timer:Hide(); t.name:Hide(); t.status:Hide()

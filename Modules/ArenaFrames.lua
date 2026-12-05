@@ -71,7 +71,7 @@ local function CreateHolder()
   if type(pos) == "table" then
     holder:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   else
-    holder:SetPoint("RIGHT", UIParent, "RIGHT", -260, 60)
+    holder:SetPoint("RIGHT", UIParent, "RIGHT", -168, -55)
   end
   -- Drag handle, only in test mode.
   holder.mover = CreateFrame("Frame", nil, holder)
@@ -224,8 +224,9 @@ end
 local function UpdateTargets()
   for _, f in ipairs(frames) do
     if UnitExists(f.unit) then
-      f.target:SetAlphaFromBoolean(UnitIsUnit(f.unit, "target"), 1, 0)
-      if Opt("focus") then f.focus:SetAlphaFromBoolean(UnitIsUnit(f.unit, "focus"), 1, 0) else f.focus:SetAlpha(0) end
+      -- UnitIsUnit may be secret in arenas, or nil when it can't compare.
+      LaifUI.AlphaIf(f.target, UnitIsUnit(f.unit, "target"))
+      LaifUI.AlphaIf(f.focus, Opt("focus") and UnitIsUnit(f.unit, "focus"))
     else
       f.target:SetAlpha(0)
       f.focus:SetAlpha(0)
@@ -268,9 +269,10 @@ local function OnCastEvent(bar, event, _, _, spellID)
     else
       notInterruptible = select(7, UnitChannelInfo(f.unit))
     end
-    if notInterruptible ~= nil then f.shield:SetAlphaFromBoolean(notInterruptible, 1, 0) else f.shield:SetAlpha(0) end
-    if Opt("important") and spellID ~= nil and C_Spell.IsSpellImportant then
-      f.glow:SetAlphaFromBoolean(C_Spell.IsSpellImportant(spellID), 1, 0)
+    -- type() is safe on secret values (a comparison would error).
+    if type(notInterruptible) == "boolean" then LaifUI.AlphaIf(f.shield, notInterruptible) else f.shield:SetAlpha(0) end
+    if Opt("important") and type(spellID) == "number" and C_Spell.IsSpellImportant then
+      LaifUI.AlphaIf(f.glow, C_Spell.IsSpellImportant(spellID))
     else
       f.glow:SetAlpha(0)
     end
@@ -540,7 +542,7 @@ local function ResetPosition()
   if InCombatLockdown() then return end
   LaifUIDB[POS_KEY] = nil
   holder:ClearAllPoints()
-  holder:SetPoint("RIGHT", UIParent, "RIGHT", -260, 60)
+  holder:SetPoint("RIGHT", UIParent, "RIGHT", -168, -55)
 end
 
 SLASH_LAIFUIARENA1 = "/larena"
@@ -612,12 +614,16 @@ local function RegisterUnits(on)
 end
 
 local function RecolorCasts()
+  if not (enabled and holder and InArena()) then return end
   for _, f in ipairs(frames) do
     local member = CompactArenaFrame and CompactArenaFrame.memberUnitFrames and CompactArenaFrame.memberUnitFrames[f.index]
     local bar = member and member.CastingBarFrame
     if bar and bar.laifFrame and bar:IsShown() then ColorCast(bar) end
   end
 end
+
+-- Your interrupt came off / went on cooldown (Core works it out once for all bars).
+LaifUI.OnKickChanged(function() RecolorCasts() end)
 
 local function EnterWorld()
   for _, f in ipairs(frames) do f.trinketOnCD, f.lastTrinketAlert = nil, nil end
@@ -660,8 +666,6 @@ events:SetScript("OnEvent", function(_, event, ...)
     StartDampening()
   elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" then
     UpdateTargets()
-  elseif event == "SPELL_UPDATE_COOLDOWN" then
-    RecolorCasts()
   elseif event == "PLAYER_REGEN_ENABLED" then
     if pendingVisibility then UpdateVisibility() end
     if adoptPending then AdoptPieces() end
@@ -671,7 +675,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 end)
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ARENA_OPPONENT_UPDATE",
   "ARENA_PREP_OPPONENT_SPECIALIZATIONS", "PVP_MATCH_STATE_CHANGED", "PLAYER_TARGET_CHANGED",
-  "PLAYER_FOCUS_CHANGED", "SPELL_UPDATE_COOLDOWN", "PLAYER_REGEN_ENABLED" }) do
+  "PLAYER_FOCUS_CHANGED", "PLAYER_REGEN_ENABLED" }) do
   events:RegisterEvent(event)
 end
 
@@ -707,7 +711,7 @@ LaifUI.RegisterModule({
     { key = "height",     type = "slider", label = L["ARENA_OPT_HEIGHT"],  tooltip = L["ARENA_OPT_HEIGHT_TIP"],  min = 20,  max = 60,  step = 1, default = 34,  format = "%d px" },
     { key = "castHeight", type = "slider", label = L["ARENA_OPT_CAST"],    tooltip = L["ARENA_OPT_CAST_TIP"],    min = 8,   max = 30,  step = 1, default = 14,  format = "%d px" },
     { key = "spacing",    type = "slider", label = L["ARENA_OPT_SPACING"], tooltip = L["ARENA_OPT_SPACING_TIP"], min = 0,   max = 60,  step = 1, default = 22,  format = "%d px" },
-    { key = "scale",      type = "slider", label = L["ARENA_OPT_SCALE"],   tooltip = L["ARENA_OPT_SCALE_TIP"],   min = 50,  max = 200, step = 5, default = 100, format = "%d %%" },
+    { key = "scale",      type = "slider", label = L["ARENA_OPT_SCALE"],   tooltip = L["ARENA_OPT_SCALE_TIP"],   min = 50,  max = 200, step = 5, default = 130, format = "%d %%" },
     { key = "test",       type = "button", label = L["ARENA_BTN_TEST"],    tooltip = L["ARENA_BTN_TEST_TIP"],    onClick = function() SetTestMode(not testMode) end },
     { key = "reset",      type = "button", label = L["ARENA_BTN_RESET"],   tooltip = L["ARENA_BTN_RESET_TIP"],   onClick = function() ResetPosition() end },
   },

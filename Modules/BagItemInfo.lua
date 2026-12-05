@@ -107,7 +107,9 @@ local DUNGEON_SHORT = {
   [2] = "TJS", [56] = "SB", [57] = "GSS", [58] = "SPM", [59] = "SNT", [60] = "MP",
   [76] = "SCHO", [77] = "SH", [78] = "SM",
 }
-local SKIP_WORDS = { the = true, of = true, ["and"] = true }
+-- Small words left out of the initials (English and German clients).
+local SKIP_WORDS = { the = true, of = true, ["and"] = true,
+  der = true, die = true, das = true, des = true, von = true, ["und"] = true, im = true, am = true }
 
 -- Short name of the keystone's dungeon: from the table, else the initials of its name.
 local function KeystoneDungeon(link)
@@ -116,11 +118,16 @@ local function KeystoneDungeon(link)
   if DUNGEON_SHORT[mapID] then return DUNGEON_SHORT[mapID] end
   local name = C_ChallengeMode.GetMapUIInfo(mapID)
   if type(name) ~= "string" then return nil end
-  local short = ""
-  for word in name:gmatch("[%a']+") do
-    if not SKIP_WORDS[word:lower()] then short = short .. word:sub(1, 1):upper() end
+  local short, letters = "", 0
+  -- Words split at spaces and dashes; the first letter is taken as a whole UTF-8
+  -- character (German names have umlauts, which %a doesn't match).
+  for word in name:gmatch("[^%s%-:,]+") do
+    local first = word:match("^[\192-\244][\128-\191]*") or word:match("^%w")
+    if first and letters < 5 and not SKIP_WORDS[word:lower()] then
+      short, letters = short .. first:upper(), letters + 1
+    end
   end
-  return short ~= "" and short:sub(1, 5) or nil
+  return short ~= "" and short or nil
 end
 
 -------------------------------------------------------------------------------

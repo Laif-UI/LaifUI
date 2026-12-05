@@ -2,8 +2,9 @@
 ## Title: |cff00ccffLaif UI|r
 ## Category: |cff00ccffLaif|r UI
 ## Notes: Laif's interface customizations. Settings: /laifui
+## Notes-deDE: Laifs Interface-Anpassungen. Einstellungen: /laifui
 ## Author: Laifo - the Boss - Heffernan
-## Version: 1.24.1
+## Version: 1.25.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
@@ -13,6 +14,7 @@ Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\lib.xml
 
 Locales\enUS.lua
+Locales\deDE.lua
 Pages.lua
 Core.lua
 Modules\ErrorLog.lua

@@ -190,13 +190,14 @@ local BUBBLE_EVENTS = { "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT
   "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_PARTY" }
 local bubbleFrame = CreateFrame("Frame")
 local bubbleQueued = false
+local bubbleAlpha = setmetatable({}, { __mode = "k" })  -- [bubble] = alpha set (not stored on Blizzard's frame)
 
 local function StyleBubble(holder)
   local bubble = holder and select(1, holder:GetChildren())
   if not bubble then return end
   local alpha = Opt("bubbles") and 0 or 1
-  if bubble.laifBubbleAlpha == alpha then return end
-  bubble.laifBubbleAlpha = alpha
+  if bubbleAlpha[bubble] == alpha then return end
+  bubbleAlpha[bubble] = alpha
   for _, region in ipairs({ bubble:GetRegions() }) do
     if region ~= bubble.Center and region ~= bubble.String and region:IsObjectType("Texture") then
       region:SetAlpha(alpha)
