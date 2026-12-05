@@ -1,5 +1,12 @@
 # Laif UI
 
+## 1.24.1 (2026-12-05)
+
+Changes:
+- Author shown in the addon list: "Laifo - the Boss - Heffernan".
+- Releases are named after the version only (v1.24.1.zip), so WowUp shows a shorter
+  version.
+
 ## 1.24.0 (2026-12-05)
 
 New modules:

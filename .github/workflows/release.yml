@@ -20,5 +20,9 @@ jobs:
 
       - name: Package and release
         uses: BigWigsMods/packager@v2
+        with:
+          # Zip named after the version only (v1.2.3.zip): WowUp shows the
+          # file name as the version.
+          args: -n "{project-version}{nolib}{classic}"
         env:
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

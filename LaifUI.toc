@@ -2,8 +2,8 @@
 ## Title: |cff00ccffLaif UI|r
 ## Category: |cff00ccffLaif|r UI
 ## Notes: Laif's interface customizations. Settings: /laifui
-## Author: Laif
-## Version: 1.24.0
+## Author: Laifo - the Boss - Heffernan
+## Version: 1.24.1
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
