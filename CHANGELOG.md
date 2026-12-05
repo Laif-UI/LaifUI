@@ -1,5 +1,15 @@
 # Laif UI
 
+## 1.25.1 (2026-12-05)
+
+Fixes:
+- Auto Consumables never overwrites your own macros any more. Its macros are now called
+  AutoHeal, AutoMana, AutoFood, AutoDrink, AutoBandage and AutoManaGem; Laif UI only edits
+  or deletes a macro it made itself (its content is remembered). A macro of yours with one
+  of these names is left alone, with a chat note.
+- Laif UI's earlier macros ("LaifHeal" ..., and "Heal" ... of 1.25.0 if they hold nothing
+  but Laif UI's lines) are renamed, so they stay on the action bars.
+
 ## 1.25.0 (2026-12-05)
 
 New:

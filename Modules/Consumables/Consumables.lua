@@ -5,22 +5,22 @@ local S = ns.ConsumableSpells
 
 -- Auto Consumables (Retail)
 -- Keeps general macros up to date with the best heal, potion, food, drink and bandage in
--- the bags: Heal, Mana, Food, Drink, Bandage, ManaGem.
+-- the bags: AutoHeal, AutoMana, AutoFood, AutoDrink, AutoBandage, AutoManaGem.
 -- The macros are only edited out of combat and only when their text actually changes.
 
 local MODULE = "consumables"
 local C = {}
 ns.Consumables = C
 
--- old: the name before 1.25 ("LaifHeal" ...); such a macro is renamed, so it stays on
--- the action bars.
+-- Names that players rarely use for their own macros. laif / short: Laif UI's earlier
+-- names (before 1.25.0 / in 1.25.0); such a macro is renamed, so it stays on the action bars.
 C.MACROS = {
-  { key = "macroHeal",    name = "Heal",    old = "LaifHeal" },
-  { key = "macroMana",    name = "Mana",    old = "LaifMana" },
-  { key = "macroFood",    name = "Food",    old = "LaifFood" },
-  { key = "macroDrink",   name = "Drink",   old = "LaifDrink" },
-  { key = "macroBandage", name = "Bandage", old = "LaifBandage" },
-  { key = "macroGem",     name = "ManaGem", old = "LaifManaGem" },
+  { key = "macroHeal",    name = "AutoHeal",    laif = "LaifHeal",    short = "Heal" },
+  { key = "macroMana",    name = "AutoMana",    laif = "LaifMana",    short = "Mana" },
+  { key = "macroFood",    name = "AutoFood",    laif = "LaifFood",    short = "Food" },
+  { key = "macroDrink",   name = "AutoDrink",   laif = "LaifDrink",   short = "Drink" },
+  { key = "macroBandage", name = "AutoBandage", laif = "LaifBandage", short = "Bandage" },
+  { key = "macroGem",     name = "AutoManaGem", laif = "LaifManaGem", short = "ManaGem" },
 }
 
 C.BUFF_KINDS = { "primary", "crit", "haste", "mastery", "vers", "other" }
@@ -599,46 +599,117 @@ local function MaxAccountMacros()
 end
 
 -- Creates or edits the macro; only touches it when the text differs (editing a macro makes
--- every action bar refresh).
+-- every action bar refresh). A macro is only ever edited, renamed or deleted when Laif UI
+-- made it: the body it wrote is saved (LaifUIDB["consumables.owned"]), and a macro of the
+-- same name that the player made is left alone.
 local written = {}  -- [macro name] = text written this session (in case WoW normalizes the body)
 
-local function WriteMacro(name, text, old)
+local function Owned()
+  local owned = LaifUIDB["consumables.owned"]
+  if type(owned) ~= "table" then
+    owned = {}
+    LaifUIDB["consumables.owned"] = owned
+  end
+  return owned
+end
+
+-- Lines Laif UI writes into its macros (see the Build* functions above).
+local OWN_LINES = {
+  "^/stopcasting$", "^/cast %[nocombat%] ", "^/cast %[combat%] ", "^/cast %[@player%] ",
+  "^/castsequence ", "^/use %[@player%] item:%d+$", "^/use item:%d+$",
+}
+local function LooksLikeOurs(body)
+  if type(body) ~= "string" or not body:find("^#showtooltip") then return false end
+  for line in body:gmatch("[^\n]+") do
+    if line ~= "#showtooltip" then
+      local known = false
+      for _, pattern in ipairs(OWN_LINES) do
+        if line:find(pattern) then known = true break end
+      end
+      if not known then return false end
+    end
+  end
+  return true
+end
+
+-- Index of the macro called name if Laif UI made it (its saved body), else 0.
+local function OwnIndex(name)
   local index = GetMacroIndexByName(name)
-  local oldIndex = old and GetMacroIndexByName(old) or 0
-  if index == 0 and oldIndex ~= 0 then
-    EditMacro(oldIndex, name, nil, text)  -- rename (keeps its action bar slots)
-  elseif index == 0 then
-    if GetNumMacros() >= MaxAccountMacros() then
+  if index == 0 then return 0 end
+  local body = GetMacroBody(index)
+  local saved = Owned()[name]
+  if body ~= nil and (body == saved or body == written[name]) then return index end
+  return 0
+end
+
+-- Remembers what WoW actually stored, so the macro is recognized after a relog.
+local function MarkOwned(name, text)
+  local index = GetMacroIndexByName(name)
+  Owned()[name] = index ~= 0 and GetMacroBody(index) or text
+  written[name] = text
+end
+
+-- Laif UI's macro under an earlier name: "Laif..." (before 1.25.0) is always Laif UI's;
+-- the short names of 1.25.0 (Heal, Food ...) only with nothing but Laif UI's lines in them.
+local function OldIndex(macro)
+  local index = macro.laif and GetMacroIndexByName(macro.laif) or 0
+  if index ~= 0 then return index, macro.laif end
+  index = macro.short and GetMacroIndexByName(macro.short) or 0
+  if index ~= 0 and LooksLikeOurs(GetMacroBody(index)) then return index, macro.short end
+  return 0
+end
+
+local reportedTaken = {}
+
+local function WriteMacro(macro, text)
+  local name = macro.name
+  local index = GetMacroIndexByName(name)
+  if index ~= 0 and OwnIndex(name) == 0 then
+    -- A macro of the player has this name: never touched.
+    if not reportedTaken[name] then
+      reportedTaken[name] = true
+      LaifUI.Print(string.format(L["CON_MACRO_TAKEN"], name))
+    end
+    return
+  end
+  if index == 0 then
+    local oldIndex, oldName = OldIndex(macro)
+    if oldIndex ~= 0 then
+      EditMacro(oldIndex, name, nil, text)  -- renamed: stays on the action bars
+      Owned()[oldName] = nil
+    elseif GetNumMacros() >= MaxAccountMacros() then
       if not reportedFull[name] then
         reportedFull[name] = true
         LaifUI.Print(string.format(L["CON_MACROS_FULL"], name))
       end
       return
+    else
+      CreateMacro(name, "INV_Misc_QuestionMark", text)
     end
-    CreateMacro(name, "INV_Misc_QuestionMark", text)
   elseif written[name] ~= text and GetMacroBody(index) ~= text then
     EditMacro(index, name, nil, text)
+  elseif written[name] == text then
+    return
   end
-  written[name] = text
+  MarkOwned(name, text)
 end
 
-local function DeleteMacroNow(name)
-  if GetMacroIndexByName(name) ~= 0 then DeleteMacro(name) end
-  written[name] = nil
-  for _, macro in ipairs(C.MACROS) do
-    if macro.name == name and macro.old and GetMacroIndexByName(macro.old) ~= 0 then DeleteMacro(macro.old) end
-  end
+-- Turned off: only Laif UI's own macro is deleted.
+local function DeleteMacroNow(macro)
+  local index = OwnIndex(macro.name)
+  if index ~= 0 then DeleteMacro(index) end
+  Owned()[macro.name], written[macro.name] = nil, nil
 end
 
 local function RebuildAll()
   playerLevel = UnitLevel("player")
-  for name in pairs(pendingDeletes) do DeleteMacroNow(name) end
+  for macro in pairs(pendingDeletes) do DeleteMacroNow(macro) end
   wipe(pendingDeletes)
   for _, macro in ipairs(C.MACROS) do
     if Get(macro.key) then
       local text, preview = BUILDERS[macro.key]()
       C.preview[macro.key] = preview
-      WriteMacro(macro.name, text, macro.old)
+      WriteMacro(macro, text)
     else
       C.preview[macro.key] = nil
     end
@@ -668,7 +739,7 @@ end
 -- A macro turned off in the settings is deleted (after combat if necessary).
 function C.SetMacroEnabled(macro, on)
   LaifUIDB["consumables." .. macro.key] = on
-  if not on then pendingDeletes[macro.name] = true end
+  if on then pendingDeletes[macro] = nil else pendingDeletes[macro] = true end
   C.UpdateEventRegistration()  -- the gem cooldown watch depends on macroGem
   C.RequestUpdate()
 end

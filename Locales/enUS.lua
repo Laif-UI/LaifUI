@@ -17,7 +17,7 @@ L["SETTINGS_OPEN_WINDOW"] = "Open Laif UI settings"
 
 -- Auto Consumables
 L["CON_LABEL"]          = "Auto Consumables"
-L["CON_TOOLTIP"]        = "Keeps macros up to date with your best heals, potions, food, drink and bandages (Heal, Mana, Food, Drink, Bandage, ManaGem). Put them on your action bars once - Laif UI keeps them current. Macros are only edited out of combat."
+L["CON_TOOLTIP"]        = "Keeps macros up to date with your best heals, potions, food, drink and bandages (AutoHeal, AutoMana, AutoFood, AutoDrink, AutoBandage, AutoManaGem). Put them on your action bars once - Laif UI keeps them current. Macros are only edited out of combat."
 L["CON_PAGE_PREVIEW"]   = "What the macros use right now"
 L["CON_PAGE_PREVIEW_NOTE"] = "In the order they are used. Updated when your bags, talents or gear change (after combat)."
 L["CON_PREVIEW_OFF"]    = "off"
@@ -86,6 +86,7 @@ L["CON_WEAKEST_FOOD_TIP"] = "Eat the food restoring the least health first (conj
 L["CON_WEAKEST_DRINK"]  = "Weakest drink first"
 L["CON_WEAKEST_DRINK_TIP"] = "Drink the one restoring the least mana first (conjured still first)."
 L["CON_MACROS_FULL"]    = "Couldn't create the %s macro: your general macros are full. Delete one and it will be created."
+L["CON_MACRO_TAKEN"]    = "You already have your own macro called %s: Laif UI leaves it alone. Rename or delete it and Laif UI creates its own."
 
 -- Character Panel
 L["CP_LABEL"]           = "Character Panel"

@@ -18,7 +18,7 @@ L["SETTINGS_OPEN_WINDOW"] = "Laif UI-Einstellungen öffnen"
 
 -- Auto Consumables
 L["CON_LABEL"]          = "Auto-Verbrauchsgüter"
-L["CON_TOOLTIP"]        = "Hält Makros mit deinen besten Heilungen, Tränken, Essen, Getränken und Verbänden aktuell (Heal, Mana, Food, Drink, Bandage, ManaGem). Einmal auf die Aktionsleisten legen - Laif UI hält sie aktuell. Makros werden nur außerhalb des Kampfes geändert."
+L["CON_TOOLTIP"]        = "Hält Makros mit deinen besten Heilungen, Tränken, Essen, Getränken und Verbänden aktuell (AutoHeal, AutoMana, AutoFood, AutoDrink, AutoBandage, AutoManaGem). Einmal auf die Aktionsleisten legen - Laif UI hält sie aktuell. Makros werden nur außerhalb des Kampfes geändert."
 L["CON_PAGE_PREVIEW"]   = "Was die Makros gerade benutzen"
 L["CON_PAGE_PREVIEW_NOTE"] = "In der Reihenfolge der Benutzung. Aktualisiert, wenn sich Taschen, Talente oder Ausrüstung ändern (nach dem Kampf)."
 L["CON_PREVIEW_OFF"]    = "aus"
@@ -87,6 +87,7 @@ L["CON_WEAKEST_FOOD_TIP"] = "Das Essen mit der geringsten Heilung zuerst (herbei
 L["CON_WEAKEST_DRINK"]  = "Schwächstes Getränk zuerst"
 L["CON_WEAKEST_DRINK_TIP"] = "Das Getränk mit dem wenigsten Mana zuerst (herbeigezaubertes trotzdem zuerst)."
 L["CON_MACROS_FULL"]    = "Das Makro %s konnte nicht erstellt werden: deine allgemeinen Makros sind voll. Lösche eines, dann wird es erstellt."
+L["CON_MACRO_TAKEN"]    = "Du hast schon ein eigenes Makro namens %s: Laif UI lässt es unangetastet. Benenne es um oder lösche es, dann legt Laif UI sein eigenes an."
 
 -- Character Panel
 L["CP_LABEL"]           = "Charakterfenster"
