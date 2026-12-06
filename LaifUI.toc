@@ -4,7 +4,7 @@
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Notes-deDE: Laifs Interface-Anpassungen. Einstellungen: /laifui
 ## Author: Laifo - the Boss - Heffernan
-## Version: 1.27.0
+## Version: 1.28.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 

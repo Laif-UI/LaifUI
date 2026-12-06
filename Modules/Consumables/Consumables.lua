@@ -632,13 +632,23 @@ local function LooksLikeOurs(body)
   return true
 end
 
--- Index of the macro called name if Laif UI made it (its saved body), else 0.
+-- WoW may hand the body back with other line ends or a trailing line break.
+local function Same(a, b)
+  if type(a) ~= "string" or type(b) ~= "string" then return false end
+  local function Norm(s) return (s:gsub("\r",""):gsub("%s+$", "")) end
+  return Norm(a) == Norm(b)
+end
+
+-- Index of the macro called name if Laif UI made it (its saved body), else 0. A macro
+-- Laif UI made under this name before that holds nothing but Laif UI's lines (e.g. an
+-- older item in it) is still ours.
 local function OwnIndex(name)
   local index = GetMacroIndexByName(name)
   if index == 0 then return 0 end
   local body = GetMacroBody(index)
   local saved = Owned()[name]
-  if body ~= nil and (body == saved or body == written[name]) then return index end
+  if Same(body, saved) or Same(body, written[name]) then return index end
+  if saved and LooksLikeOurs(body) then return index end
   return 0
 end
 

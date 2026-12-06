@@ -446,11 +446,19 @@ end)
 -- Blizzard's tracker: faded out during the key (alpha only, no taint)
 -------------------------------------------------------------------------------
 local trackerHidden = false
+local alphaHooked = false
 local function HideTracker(hide)
   local tracker = ObjectiveTrackerFrame
   if not tracker then return end
   hide = hide and enabled and Get("hideBlizzard")
-  if hide == trackerHidden then return end
+  if not alphaHooked then
+    -- Blizzard sets it visible again now and then (e.g. after a cutscene): back to 0.
+    alphaHooked = true
+    hooksecurefunc(tracker, "SetAlpha", function(self, alpha)
+      if trackerHidden and alpha ~= 0 then self:SetAlpha(0) end
+    end)
+  end
+  if hide == trackerHidden and (not hide or tracker:GetAlpha() == 0) then return end
   trackerHidden = hide
   tracker:SetAlpha(hide and 0 or 1)
 end

@@ -9,6 +9,9 @@ local L = ns.L
 -- slots, using the positions Blizzard just gave them. No Blizzard data is written,
 -- so its aura code is not tainted.
 --
+-- Deserter: on the list by default. While it's on the list and active, its icon and time
+-- left show see-through over the queue eye (why queuing doesn't work); not in instances.
+--
 -- Limit (WoW 12.x): in some situations (e.g. in combat) the client hides an aura's
 -- spell ID and name from addons ("secret values"). Such a debuff can't be matched
 -- and stays visible; a debuff we already recognized keeps being hidden.
@@ -33,6 +36,8 @@ local LUST_DEBUFFS = {
 }
 local LUST_VERSION = 1
 
+local DESERTER = 26013
+
 local function List()
   local list = LaifUIDB.debuffBlacklistList
   if type(list) ~= "table" then
@@ -42,6 +47,10 @@ local function List()
   if (LaifUIDB.debuffBlacklistLust or 0) < LUST_VERSION then
     for _, id in ipairs(LUST_DEBUFFS) do list[id] = true end
     LaifUIDB.debuffBlacklistLust = LUST_VERSION
+  end
+  if not LaifUIDB.debuffBlacklistDeserter then
+    list[DESERTER] = true
+    LaifUIDB.debuffBlacklistDeserter = true
   end
   return list
 end
@@ -90,9 +99,26 @@ end
 -- on the list, so it stays hidden in combat, when WoW refuses to tell us which it is.
 -- (A debuff that is applied in combat, e.g. Sated from Bloodlust, can only be recognized
 -- once it can be read, so at the latest after that fight.)
+-- In battlegrounds and arenas WoW keeps the debuff list secret even out of combat, so
+-- the scan above learns nothing there. Asking for a listed spell directly can still give
+-- its aura instance.
+local function LearnListed(unit)
+  for entry in pairs(List()) do
+    local ok, aura
+    if type(entry) == "number" then
+      if unit == "player" then ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, entry) end
+    else
+      ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, entry, "HARMFUL")
+    end
+    if ok and Readable(aura) and type(aura) == "table" and Readable(aura.auraInstanceID) then
+      knownHidden[aura.auraInstanceID] = true
+    end
+  end
+end
+
 local function Scan(unit)
   unit = unit or (PlayerFrame and PlayerFrame.unit) or "player"
-  if InCombatLockdown() then return end
+  if InCombatLockdown() then LearnListed(unit) return end
   local seen = {}
   for index = 1, 40 do
     local aura = ReadAura(unit, index)
@@ -104,6 +130,7 @@ local function Scan(unit)
     end
   end
   knownHidden = seen   -- also forgets auras that are gone
+  LearnListed(unit)
 end
 
 local function ShouldHide(button, unit)
@@ -140,6 +167,7 @@ local function Relayout(debuffFrame, capture)
     for i, f in ipairs(laid) do slots[i] = { f:GetPoint(1) } end
   end
   if capture and not (enabled and next(List())) then return end  -- nothing to do
+  if enabled then LearnListed(unit) end
 
   local slot, moved = 0, false
   for _, f in ipairs(laid) do
@@ -158,7 +186,63 @@ local function Relayout(debuffFrame, capture)
   end
 end
 
+-------------------------------------------------------------------------------
+-- Deserter over the queue eye
+-------------------------------------------------------------------------------
+local DESERTER_ALPHA = 0.6
+local deserterFrame
+
+local function DeserterLeft()
+  if not (enabled and List()[DESERTER]) then return nil end
+  if IsInInstance() then return nil end
+  local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, DESERTER)
+  if not (ok and Readable(aura) and type(aura) == "table") then return nil end
+  local exp = aura.expirationTime
+  if not Readable(exp) or exp == 0 then return nil end
+  local left = exp - GetTime()
+  return left > 0 and left or nil
+end
+
+local function FormatLeft(left)
+  if left >= 60 then return math.ceil(left / 60) .. " m" end
+  return math.ceil(left) .. " s"
+end
+
+local function UpdateDeserter()
+  local left = DeserterLeft()
+  if not left or not QueueStatusButton then
+    if deserterFrame then deserterFrame:Hide() end
+    return
+  end
+  if not deserterFrame then
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(30, 30)
+    f:SetFrameStrata("HIGH")
+    f:EnableMouse(false)  -- the eye stays clickable
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetAllPoints()
+    f.icon:SetTexture(C_Spell.GetSpellTexture(DESERTER) or 134400)
+    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.text:SetPoint("TOP", f, "BOTTOM", 0, -1)
+    f.elapsed = 0
+    f:SetScript("OnUpdate", function(self, elapsed)
+      self.elapsed = self.elapsed + elapsed
+      if self.elapsed < 1 then return end
+      self.elapsed = 0
+      UpdateDeserter()
+    end)
+    deserterFrame = f
+  end
+  deserterFrame:ClearAllPoints()
+  deserterFrame:SetPoint("CENTER", QueueStatusButton, "CENTER")
+  deserterFrame:SetAlpha(DESERTER_ALPHA)
+  deserterFrame.text:SetText(FormatLeft(left))
+  deserterFrame:Show()
+end
+
 local function Refresh()
+  UpdateDeserter()
   Scan()
   if hooked and DebuffFrame then Relayout(DebuffFrame, false) end
 end
@@ -191,6 +275,7 @@ local function InstallHooks()
   scanner:SetScript("OnEvent", function(_, event)
     if not enabled then return end
     if event == "PLAYER_ENTERING_WORLD" then wipe(knownHidden) end
+    UpdateDeserter()
     Scan()
     if event == "PLAYER_REGEN_ENABLED" and DebuffFrame then Relayout(DebuffFrame, false) end
   end)
@@ -220,7 +305,7 @@ local page = LaifUI.CreatePage(L["DB_LABEL"])
 ns.DebuffPage = page
 local function ModuleOn() return enabled end
 
-page:Text(L["DB_PAGE_NOTE"], { height = 44 })
+page:Text(L["DB_PAGE_NOTE"], { height = 58 })
 page:Input(L["DB_INPUT"], L["DB_INPUT_TIP"], L["DB_ADD"], function(text)
   local id = tonumber(text)
   if id then

@@ -90,7 +90,7 @@ local function Members(resultID, count)
   local list = {}
   for i = 1, count do
     local ok, info = pcall(C_LFGList.GetSearchResultPlayerInfo, resultID, i)
-    if not ok or type(info) ~= "table" then return nil end
+    if not ok or not Usable(info) or type(info) ~= "table" then return nil end
     local role, class = info.assignedRole, info.classFilename
     if not (Usable(role) and Usable(class)) then return nil end
     list[#list + 1] = {
@@ -131,7 +131,7 @@ end
 local function ShortenActivityName(entry, activity)
   local label = entry.ActivityName
   local text = type(label) == "table" and label.GetText and label:GetText()
-  if not (Opt("shortKeystone") and activity and activity.isMythicPlusActivity and Usable(text)) then return end
+  if not (Opt("shortKeystone") and activity and Usable(activity.isMythicPlusActivity) and activity.isMythicPlusActivity and Usable(text)) then return end
   local short = text:gsub("%s*%([^()]*%)%s*$", " (M+)")
   if short ~= text then entry.ActivityName:SetText(short) end
 end
@@ -147,10 +147,16 @@ local function UpdateEntry(entry)
     return HideEntry(entry)
   end
 
+  -- WoW 12: parts of a listing can be secret (e.g. while in a PvP instance or in combat).
   local info = C_LFGList.GetSearchResultInfo(resultID)
-  local activity = info and info.activityIDs and C_LFGList.GetActivityInfoTable(info.activityIDs[1])
-  local numPlayers = activity and activity.maxNumPlayers
-  if not (numPlayers and Usable(info.numMembers)) then return HideEntry(entry) end
+  if not (Usable(info) and type(info) == "table") then return HideEntry(entry) end
+  local ids = info.activityIDs
+  local first = Usable(ids) and type(ids) == "table" and ids[1]
+  local ok, activity = false, nil
+  if Usable(first) and first then ok, activity = pcall(C_LFGList.GetActivityInfoTable, first) end
+  if not (ok and Usable(activity) and type(activity) == "table") then return HideEntry(entry) end
+  local numPlayers = activity.maxNumPlayers
+  if not (Usable(numPlayers) and numPlayers and Usable(info.numMembers)) then return HideEntry(entry) end
   numPlayers = math.min(numPlayers, #enumerate.Icons)
 
   local members = Members(resultID, info.numMembers)
@@ -169,7 +175,7 @@ local function UpdateEntry(entry)
         if specIcon then
           o.ring:SetAtlas("groupfinder-icon-class-color-" .. member.class, false)
           o.spec:SetTexture(specIcon)
-          o.spec:SetDesaturated(info.isDelisted and true or false)
+          o.spec:SetDesaturated(Usable(info.isDelisted) and info.isDelisted and true or false)
         end
         o.leader:SetShown(showLeader and true or false)
         o:Show()

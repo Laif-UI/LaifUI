@@ -1,5 +1,28 @@
 # Laif UI
 
+## 1.28.0 (2026-12-06)
+
+New:
+- Skip cutscenes in dungeons and raids (Tweaks): in-game cinematics and movies end right
+  away, as if you pressed Escape and "Yes" - only ones the game lets you skip.
+- XP and honor bars on hover (Tweaks): invisible until the mouse is over them.
+- Chat: short channel names (P, PL, R, RL, I, IL, G, O, 2 instead of [2. Trade]) and
+  24-hour timestamps without colon (1345). Names keep their brackets again.
+- Debuff Blacklist: Deserter is on the list by default and shows see-through with its time
+  left over the queue eye instead (not in instances).
+
+Changes:
+- Minimap: the clock sits on the bottom edge, the coordinates above it (no empty line in
+  instances, where there are no coordinates).
+- Debuff Blacklist: listed debuffs are also found in battlegrounds and arenas.
+- "PvP CVars loaded" only shows when the profile really switches, not on every login.
+
+Fixes:
+- Buffs on the Character: errors in PvP combat when WoW keeps parts of an aura update secret.
+- Group Finder Info: error when a listing is partly secret.
+- Consumables: "You already have your own macro called AutoHeal" for Laif UI's own macro.
+- Key Timer: Blizzard's objectives came back after a cutscene during the key.
+
 ## 1.27.0 (2026-12-05)
 
 New:

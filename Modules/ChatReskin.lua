@@ -10,6 +10,8 @@ local L = ns.L
 -- * Hides the social (Quick Join / friends) button next to the chat.
 -- * Hides the button bar next to the chat (channels button, chat menu button, voice
 --   mute / deafen buttons, the bar of every chat window).
+-- * Short channel names: "[Party]" -> "P", "[Party Leader]" -> "PL", "[2. Trade]" -> "2" ...
+-- * 24-hour timestamps without colon: "1345" instead of "01:45".
 -- Textures are only set to alpha 0 (Blizzard switches them with Show/Hide), buttons are
 -- hidden; Blizzard's fade functions are only post-hooked. No Blizzard code or data is
 -- replaced, so nothing is tainted.
@@ -156,29 +158,80 @@ local function UpdateSocialButton()
 end
 
 -------------------------------------------------------------------------------
--- Names without brackets: "[Charx] says: hi" -> "Charx says: hi".
--- Blizzard writes the brackets into the player link itself. After a message is added
--- (post-hook, so Blizzard's chat code stays untainted) the newest line of the chat
--- window is rewritten. Secret messages (instances) are left as they are.
+-- Short channel names: "[Party] Charx: hi" -> "P [Charx]: hi".
+-- Blizzard builds the channel tag from its CHAT_<TYPE>_GET strings; changing those would
+-- taint its chat code (and break it on secret messages). Instead, after a message is added
+-- (post-hook) the newest line of the chat window is rewritten. Secret messages (in
+-- instances, partly) can't be read and keep Blizzard's names.
 -------------------------------------------------------------------------------
 local issecretvalue = issecretvalue or function() return false end
-local NAME_LINK = "(|HB?N?player[^|]*|h)%[(.-)%]|h"   -- player, BNplayer, *Community links
+local CHANNEL_LINK = "(|Hchannel:([^|]*)|h)%[(.-)%]|h"
+
+-- Blizzard's channel tag text (localized, from its format strings) -> short name.
+local SHORT = {
+  PARTY = "P", PARTY_LEADER = "PL", PARTY_GUIDE = "PG",
+  RAID = "R", RAID_LEADER = "RL", RAID_WARNING = "RW",
+  INSTANCE_CHAT = "I", INSTANCE_CHAT_LEADER = "IL",
+  GUILD = "G", OFFICER = "O",
+}
+local shortByText
+local function ShortByText()
+  if shortByText then return shortByText end
+  shortByText = {}
+  for chatType, short in pairs(SHORT) do
+    local fmt = _G["CHAT_" .. chatType .. "_GET"]
+    local text = type(fmt) == "string" and fmt:match("|h%[(.-)%]|h")
+    if text then shortByText[text] = short end
+  end
+  return shortByText
+end
+
+local function ShortChannel(link, target, text)
+  local short = ShortByText()[text]
+  if not short then
+    -- Numbered channels ("channel:2"): "2. Trade - City" -> "2".
+    short = target:match("^channel:(%d+)$") and text:match("^(%d+)%.")
+  end
+  if not short then return nil end
+  return link .. short .. "|h"
+end
 
 local hookedFrames = {}
-local function HookNames(chatFrame)
+local function HookChannels(chatFrame)
   if not chatFrame or hookedFrames[chatFrame] or not chatFrame.historyBuffer then return end
   hookedFrames[chatFrame] = true
   hooksecurefunc(chatFrame, "AddMessage", function(self, message)
-    if not Opt("nameBrackets") or type(message) ~= "string" or issecretvalue(message) then return end
-    if not message:find("|h[", 1, true) then return end
+    if not Opt("shortChannels") or type(message) ~= "string" or issecretvalue(message) then return end
+    if not message:find("|Hchannel:", 1, true) then return end
     local entry = self.historyBuffer:GetEntryAtIndex(1)  -- the newest line
     if not entry or entry.message ~= message then return end
-    local changed, n = message:gsub(NAME_LINK, "%1%2|h")
-    if n > 0 then
+    local changed, n = message:gsub(CHANNEL_LINK, ShortChannel)
+    if n > 0 and changed ~= message then
       entry.message = changed
       self:MarkDisplayDirty()
     end
   end)
+end
+
+-------------------------------------------------------------------------------
+-- 24-hour timestamps "1345": Blizzard's own timestamp setting (the CVar its chat code
+-- reads) gets this format; the player's choice is saved and put back when turned off.
+-- Only while timestamps are on at all.
+-------------------------------------------------------------------------------
+local TIMESTAMP_CVAR = "showTimestamps"
+local TIMESTAMP_FORMAT = "%H%M "
+
+local function UpdateTimestamps()
+  local current = GetCVar(TIMESTAMP_CVAR)
+  if current == nil then return end
+  if Opt("timestamps") then
+    if current == "none" or current == TIMESTAMP_FORMAT then return end
+    LaifUIDB.chatTimestampOriginal = current
+    SetCVar(TIMESTAMP_CVAR, TIMESTAMP_FORMAT)
+  elseif LaifUIDB.chatTimestampOriginal then
+    if current == TIMESTAMP_FORMAT then SetCVar(TIMESTAMP_CVAR, LaifUIDB.chatTimestampOriginal) end
+    LaifUIDB.chatTimestampOriginal = nil
+  end
 end
 
 -------------------------------------------------------------------------------
@@ -230,7 +283,8 @@ end
 
 local function ApplyAll()
   if not enabled and not touched then return end
-  for _, name in ipairs(CHAT_FRAMES or {}) do SkinChatFrame(name); HookNames(_G[name]) end
+  for _, name in ipairs(CHAT_FRAMES or {}) do SkinChatFrame(name); HookChannels(_G[name]) end
+  UpdateTimestamps()
   UpdateBubbleEvents()
   UpdateSocialButton()
   UpdateButtonBar()
@@ -297,7 +351,8 @@ LaifUI.RegisterModule({
     { key = "editBox",      label = L["CHAT_OPT_EDITBOX"], tooltip = L["CHAT_OPT_EDITBOX_TIP"], default = true },
     { key = "socialButton", label = L["CHAT_OPT_SOCIAL"],  tooltip = L["CHAT_OPT_SOCIAL_TIP"],  default = true },
     { key = "buttonBar",    label = L["CHAT_OPT_BAR"],     tooltip = L["CHAT_OPT_BAR_TIP"],     default = true },
-    { key = "nameBrackets", label = L["CHAT_OPT_NAMES"],   tooltip = L["CHAT_OPT_NAMES_TIP"],   default = true },
+    { key = "shortChannels", label = L["CHAT_OPT_CHANNELS"], tooltip = L["CHAT_OPT_CHANNELS_TIP"], default = true },
+    { key = "timestamps",   label = L["CHAT_OPT_TIME"],    tooltip = L["CHAT_OPT_TIME_TIP"],    default = true },
     { key = "bubbles",      label = L["CHAT_OPT_BUBBLES"], tooltip = L["CHAT_OPT_BUBBLES_TIP"], default = true },
   },
   OnOptionChanged = function() if enabled then ApplyAll() end end,

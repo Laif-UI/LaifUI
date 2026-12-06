@@ -248,7 +248,11 @@ local function Update(full)
     local profile = Profile()
     local changed = newChar or full or profile ~= applied
     ApplyProfile(profile, newChar or full, changed, char)
-    if changed then LaifUI.Print(L[profile == "pvp" and "CVP_MSG_PVP" or "CVP_MSG_PVE"]) end
+    -- Only say so when the profile really switched, not on every login / reload.
+    if changed and char.lastProfile ~= profile then
+      LaifUI.Print(L[profile == "pvp" and "CVP_MSG_PVP" or "CVP_MSG_PVE"])
+    end
+    char.lastProfile = profile
     applied = profile
   else
     applied = nil

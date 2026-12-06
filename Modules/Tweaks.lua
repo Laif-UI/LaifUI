@@ -10,6 +10,10 @@ local L = ns.L
 --   quest log full, you are dead ...).
 -- * Hit indicator: no damage / healing numbers on the player and pet portraits.
 -- * Class icon portraits: class icons instead of faces on the unit frames.
+-- * Skip cutscenes in dungeons and raids (in-game cinematics, scenes and movies), as if
+--   Escape and "Yes" were pressed. Only ones the game lets you skip.
+-- * Status bars on hover: the XP / honor / reputation bars are invisible until the mouse
+--   is over one of them (only their alpha changes; they keep their tooltips and clicks).
 
 local MODULE = "tweaks"
 local PVE_ACTION = "TARGETNEARESTENEMY"
@@ -113,6 +117,80 @@ local function UpdatePortraits()
 end
 
 -------------------------------------------------------------------------------
+-- Status bars on hover
+-------------------------------------------------------------------------------
+local FADE_SPEED = 5  -- alpha per second
+local barsTouched = false
+local barsFader
+
+local function StatusBars()
+  return MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer
+end
+
+local function BarsHovered()
+  for _, bar in ipairs({ StatusBars() }) do
+    if bar and bar:IsVisible() and bar:IsMouseOver() then return true end
+  end
+  return false
+end
+
+local function UpdateStatusBars()
+  local on = Opt("statusBarHover")
+  if not on and not barsTouched then return end
+  barsTouched = on
+  if not barsFader then
+    barsFader = CreateFrame("Frame")
+    barsFader:SetScript("OnUpdate", function(_, elapsed)
+      local target = BarsHovered() and 1 or 0
+      for _, bar in ipairs({ StatusBars() }) do
+        if bar then
+          local a = bar:GetAlpha()
+          if a ~= target then
+            local step = elapsed * FADE_SPEED
+            bar:SetAlpha(a < target and math.min(target, a + step) or math.max(target, a - step))
+          end
+        end
+      end
+    end)
+  end
+  if on then
+    barsFader:Show()
+  else
+    barsFader:Hide()
+    for _, bar in ipairs({ StatusBars() }) do if bar then bar:SetAlpha(1) end end
+  end
+end
+
+-------------------------------------------------------------------------------
+-- Skip cutscenes in dungeons and raids
+-------------------------------------------------------------------------------
+local function InGroupInstance()
+  local _, instanceType = IsInInstance()
+  return instanceType == "party" or instanceType == "raid"
+end
+
+local function SkipCinematic(canBeCancelled)
+  if not (Opt("skipCutscenes") and InGroupInstance()) then return end
+  if canBeCancelled then
+    StopCinematic()
+  elseif IsInCinematicScene and IsInCinematicScene() and CanCancelScene and CanCancelScene() then
+    CancelScene()
+  end
+end
+
+local movieHooked = false
+local function HookMovies()
+  if movieHooked or not (MovieFrame and MovieFrame.PlayMovie) then return end
+  movieHooked = true
+  hooksecurefunc(MovieFrame, "PlayMovie", function(self)
+    if not (Opt("skipCutscenes") and InGroupInstance()) or not self.movieID then return end
+    C_Timer.After(0, function()
+      if self:IsShown() and self.FinishMovie then self:FinishMovie() end
+    end)
+  end)
+end
+
+-------------------------------------------------------------------------------
 -- Module
 -------------------------------------------------------------------------------
 local function Update()
@@ -120,6 +198,8 @@ local function Update()
   if Opt("errors") then HookErrors() end
   UpdateHitIndicator()
   UpdatePortraits()
+  UpdateStatusBars()
+  if Opt("skipCutscenes") then HookMovies() end
   SmartTargeting()
 end
 
@@ -127,8 +207,12 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function(_, event)
-  if event == "PLAYER_LOGIN" then
+events:RegisterEvent("CINEMATIC_START")
+events:SetScript("OnEvent", function(_, event, arg1)
+  if event == "CINEMATIC_START" then
+    -- After Blizzard's own handler has set the cinematic frame up.
+    C_Timer.After(0, function() SkipCinematic(arg1) end)
+  elseif event == "PLAYER_LOGIN" then
     Update()
   elseif event == "PLAYER_ENTERING_WORLD" then
     SmartTargeting()
@@ -146,6 +230,7 @@ local function Apply(isEnabled)
   elseif was then
     UpdateHitIndicator()
     UpdatePortraits()
+    UpdateStatusBars()
     SmartTargeting()
   end
 end
@@ -161,6 +246,8 @@ LaifUI.RegisterModule({
     { key = "errors",         label = L["TW_OPT_ERRORS"],    tooltip = L["TW_OPT_ERRORS_TIP"],    default = true },
     { key = "hitIndicator",   label = L["TW_OPT_HIT"],       tooltip = L["TW_OPT_HIT_TIP"],       default = true },
     { key = "classPortraits", label = L["TW_OPT_PORTRAITS"], tooltip = L["TW_OPT_PORTRAITS_TIP"], default = true },
+    { key = "statusBarHover", label = L["TW_OPT_BARS"],      tooltip = L["TW_OPT_BARS_TIP"],      default = true },
+    { key = "skipCutscenes",  label = L["TW_OPT_CUTSCENES"], tooltip = L["TW_OPT_CUTSCENES_TIP"], default = true },
   },
   OnOptionChanged = function() if enabled then Update() end end,
   Apply    = Apply,

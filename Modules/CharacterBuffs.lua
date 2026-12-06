@@ -330,14 +330,19 @@ local function Forget(auraID)
   for id, e in pairs(scanned) do if e.aura == auraID then scanned[id] = nil end end
 end
 
+-- In PvP combat whole parts of the update can be secret.
+local function List(t) if Readable(t) and type(t) == "table" then return t end end
+
 local function OnAura(info)
   local now = GetTime()
   for i = #pending, 1, -1 do if now - pending[i].t > WINDOW then table.remove(pending, i) end end
   for i = #recent, 1, -1 do if now - recent[i].t > WINDOW then table.remove(recent, i) end end
-  if type(info) ~= "table" then return end
-  if info.addedAuras then
+  if not List(info) then return end
+  local added, removed = List(info.addedAuras), List(info.removedAuraInstanceIDs)
+  if added then
     local tracked = Tracked()
-    for _, aura in ipairs(info.addedAuras) do
+    for _, aura in ipairs(added) do
+      if not List(aura) then break end
       local id = aura.auraInstanceID
       local spell = aura.spellId
       if not Readable(spell) then spell = nil end
@@ -360,17 +365,21 @@ local function OnAura(info)
       end
     end
   end
-  if info.removedAuraInstanceIDs then
-    for _, id in ipairs(info.removedAuraInstanceIDs) do
+  if removed then
+    for _, id in ipairs(removed) do
       if Readable(id) then Forget(id) end
     end
   end
-  if info.isFullUpdate then
-    -- Everything changed: keep only buffs still there.
-    for id, e in pairs(fromCast) do
-      if e.aura then
-        local ok, data = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", e.aura)
-        if ok and data == nil then fromCast[id] = nil end
+  local function Secret(v) return issecretvalue and issecretvalue(v) or false end
+  local full = Secret(info.isFullUpdate) or info.isFullUpdate == true
+  if full or Secret(info.removedAuraInstanceIDs) then
+    -- Everything changed, or what went is secret: keep only buffs still there.
+    for _, list in ipairs({ fromCast, scanned }) do
+      for id, e in pairs(list) do
+        if e.aura and (e.unit or "player") == "player" then
+          local ok, data = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", e.aura)
+          if ok and data == nil then list[id] = nil end
+        end
       end
     end
   end

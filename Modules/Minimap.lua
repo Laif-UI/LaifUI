@@ -5,7 +5,8 @@ local L = ns.L
 -- * Coordinates: Blizzard's player coordinates (Minimap settings -> "Show Player
 --   Coordinates") on the map's bottom edge instead of below it, with a black outline.
 -- * Header in the map: the bar above the minimap (tracking, zone name, calendar) goes
---   away; the zone name sits at the top inside the map, the clock above the coordinates.
+--   away; the zone name sits at the top inside the map, the clock on its bottom edge with
+--   the coordinates above it (instances have no coordinates: the clock stays at the edge).
 --   Calendar and tracking icons are invisible: click the clock for the calendar (it turns
 --   yellow on pending invites), right click the map for tracking. The map moves up.
 --
@@ -15,14 +16,14 @@ local L = ns.L
 
 local MODULE = "minimapLayout"  -- not "minimap": LaifUIDB.minimap is the minimap button position
 
-local COORDS_OFFSET = 12     -- coordinates: px above the map's bottom edge
+local COORDS_OFFSET = 12     -- coordinates / clock: px above the map's bottom edge
 local ZONE_OFFSET = -20      -- zone name: px below the map's top edge
 local MAP_TOP = -5           -- map: px below the top of the minimap area (Blizzard: -30)
 local CORNER_GAP = 2         -- calendar / tracking: gap between the two icons in the top right corner
 local FONT_SIZE = 10         -- coordinates
 local ZONE_FONT_SIZE = 12    -- zone name
 local ZONE_WIDTH = 180       -- zone name: room for the difficulty after it (Blizzard: 130)
-local CLOCK_GAP = 1          -- clock: px above the coordinates
+local CLOCK_GAP = 1          -- coordinates: px above the clock
 
 -- Instance difficulty (GetInstanceInfo difficultyID) -> short text after the zone name.
 local DIFFICULTY = {
@@ -196,6 +197,47 @@ local function UpdateZoneText()
   FitZoneHitRect()
 end
 
+-- Coordinates above the clock: the same line spacing the clock above the coordinates
+-- had (1.27.0 and older). The texts don't sit in the middle of their frames, so that
+-- spacing depends on where each text sits; measured once both are visible (screen px).
+local textOffset  -- clock text bottom - clock center, minus coords text bottom - coords bottom
+
+local function ScreenBottom(r)
+  local b = r and r:GetBottom()
+  return b and b * r:GetEffectiveScale()
+end
+
+local Layout
+local shownHooked = false
+
+local function PlaceCoordsAboveClock(coords)
+  local clock, ticker = TimeManagerClockButton, TimeManagerClockTicker
+  if not shownHooked then
+    -- No coordinates in instances: measure when they show up again.
+    shownHooked = true
+    coords:HookScript("OnShow", function() if not textOffset and Layout then C_Timer.After(0, Layout) end end)
+  end
+  if not textOffset and clock and ticker and coords:IsVisible() and clock:IsVisible() then
+    local cb, tb = ScreenBottom(coords), ScreenBottom(coords.CoordText)
+    local _, cy = clock:GetCenter()
+    local kb = ScreenBottom(ticker)
+    if cb and tb and cy and kb then
+      textOffset = (kb - cy * clock:GetEffectiveScale()) - (tb - cb)
+    end
+  end
+  -- Old: coords bottom at C, clock center at C + FONT_SIZE + CLOCK_GAP + (FONT_SIZE + 4) / 2.
+  -- Now the clock center is at C + (FONT_SIZE + 4) / 2; coords bottom so that the distance
+  -- between the two text lines stays the same.
+  local ke = clock and clock:GetEffectiveScale() or 1
+  local ce = coords:GetEffectiveScale()
+  local half = (FONT_SIZE + 4) / 2
+  local oldClock = COORDS_OFFSET + FONT_SIZE + CLOCK_GAP + half
+  local spacing = oldClock * ke + (textOffset or 0) - COORDS_OFFSET * ce   -- old, screen px
+  local y = (spacing + (COORDS_OFFSET + half) * ke + (textOffset or 0)) / ce
+  coords:ClearAllPoints()
+  coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, y)
+end
+
 local function DoLayout()
   local cluster, container, coords = Frames()
   if not cluster then return end
@@ -219,13 +261,13 @@ local function DoLayout()
     end
   end
 
-  -- Coordinates on the map's bottom edge.
+  -- Coordinates on the map's bottom edge, above the clock when that is moved there too.
   if coords then
     if Opt("coords") then
       Save(coords)
       coords:ClearAllPoints()
       coords:SetHeight(FONT_SIZE + 4)
-      coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, COORDS_OFFSET)
+      coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, COORDS_OFFSET)  -- above the clock: see the end
       coords:SetFrameLevel(Minimap:GetFrameLevel() + 10)
     else
       Restore(coords)
@@ -251,14 +293,13 @@ local function DoLayout()
     end
     -- Calendar and tracking icons: invisible. Click on the clock = calendar, right click
     -- on the map = tracking menu. Mail / crafting order in the top right corner; the
-    -- clock above the coordinates, styled like them.
+    -- clock on the bottom edge below the coordinates, styled like them.
     Place(calendar, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
     Place(tracking, scale, "TOPRIGHT", calendar, "BOTTOMRIGHT", -1, -CORNER_GAP)
     SetIconsHidden(true)
     Place(cluster.IndicatorFrame, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
-    local clockY = Opt("coords") and (COORDS_OFFSET + FONT_SIZE + CLOCK_GAP) or COORDS_OFFSET
     -- Centered on its text line (the button is taller than the text).
-    Place(TimeManagerClockButton, scale, "CENTER", Minimap, "BOTTOM", 0, clockY + (FONT_SIZE + 4) / 2)
+    Place(TimeManagerClockButton, scale, "CENTER", Minimap, "BOTTOM", 0, COORDS_OFFSET + (FONT_SIZE + 4) / 2)
     HookClicks()
     -- Addon compartment: gone (invisible and not clickable).
     if AddonCompartmentFrame then
@@ -291,10 +332,11 @@ local function DoLayout()
   Outline(MinimapZoneText, header, ZONE_FONT_SIZE)
   Outline(TimeManagerClockTicker, header, FONT_SIZE)
   UpdateInvites()
+  if coords and Opt("coords") and header and TimeManagerClockButton then PlaceCoordsAboveClock(coords) end
 end
 
 -- Our own SetPoint / SetScale calls can run Blizzard's hooks again: no re-entry.
-local function Layout()
+function Layout()
   if busy then return end
   busy = true
   local ok, err = pcall(DoLayout)
