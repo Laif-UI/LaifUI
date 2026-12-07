@@ -25,9 +25,15 @@ local function Opt(key)
   return enabled and LaifUI.GetOption(MODULE, key)
 end
 
+local function Forbidden(frame)
+  return frame.IsForbidden and frame:IsForbidden()
+end
+
 local function StyleBorder(tooltip)
-  local ns9 = type(tooltip) == "table" and tooltip.NineSlice
-  if type(ns9) ~= "table" or not ns9.GetRegions then return end
+  -- Some tooltips are forbidden to addons (e.g. shown by world map widgets): hands off.
+  if type(tooltip) ~= "table" or Forbidden(tooltip) then return end
+  local ns9 = tooltip.NineSlice
+  if type(ns9) ~= "table" or Forbidden(ns9) or not ns9.GetRegions then return end
   local alpha = Opt("noBorder") and 0 or 1
   for _, region in ipairs({ ns9:GetRegions() }) do
     if region ~= ns9.Center and region.SetAlpha then region:SetAlpha(alpha) end

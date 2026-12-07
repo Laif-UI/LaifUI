@@ -57,7 +57,7 @@ end
 
 LaifUI.RegisterModule({
   key      = MODULE,
-  category = "interface",
+  category = "frames",
   label    = L["ABT_LABEL"],
   tooltip  = L["ABT_TOOLTIP"],
   default  = true,

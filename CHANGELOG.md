@@ -1,5 +1,41 @@
 # Laif UI
 
+## 1.29.0 (2026-12-07)
+
+New:
+- Settings: clearer menu - bigger category heads with lines between them, pages indented
+  below their category, a short description on every module card and a new category
+  "Bars & Frames" (action bar texts and cooldowns, nameplate stacking, personal resource
+  display, group sort).
+- Help & Guide (English and German): every module explained, all chat commands, a search
+  and a "?" on every module card that opens its entry.
+- Important Debuffs (replaces the Debuff Blacklist): a second debuff bar with only boss /
+  dungeon mechanics (red timer) and debuffs your group can dispel, up to 60 seconds long.
+  Blizzard's debuff bar keeps showing everything. The Deserter icon over the queue eye
+  moved here. (WoW doesn't let addons filter player debuffs by name in combat.)
+- Talent window: check box "Shared action bars for all loadouts" (per character, off by
+  default) sets all loadouts of all specs to the same action bars, new ones too.
+- Boss abilities timeline (Tweaks): bigger icons and the spell name in the last 5 seconds.
+- Minimap: middle click opens the calendar.
+- Chat: names without realm; "No timestamps" (Blizzard's setting, also in instances)
+  replaces the 24-hour timestamps. Note: timestamps are now off by default; turn the
+  option off to get your own format back.
+- Group Sort: "Tank on top, then you" (the default in dungeons).
+
+Changes:
+- CVar profiles: PvP values only in arenas, battlegrounds and with War Mode on in the
+  open world; PvE values everywhere else.
+- Minimap: clock and coordinates in the color of the zone name; coordinates only while
+  the mouse is over the map, closer to the clock; difficulty below the zone name.
+- Chat messages of Laif UI start with "Laif UI:".
+
+Fixes:
+- Tooltip Style: error on forbidden tooltips.
+- Buffs on the Character: error with secret aura keys.
+- Group Sort: frames were not sorted again after a death.
+- Minimap: error in instances where the zone name is secret; coordinates could sit on
+  the clock right after login.
+
 ## 1.28.0 (2026-12-06)
 
 New:

@@ -60,8 +60,9 @@ local F = {
   note      = Font("LaifUIFontNote", 11, 0.55, 0.55, 0.6),
   disabled  = Font("LaifUIFontDisabled", 12, 0.4, 0.4, 0.44),
   smallDisabled = Font("LaifUIFontSmallDisabled", 11, 0.4, 0.4, 0.44),
-  nav       = Font("LaifUIFontNav", 12, 0.72, 0.72, 0.76),
-  navSub    = Font("LaifUIFontNavSub", 11, 0.62, 0.62, 0.66),
+  nav       = Font("LaifUIFontNav", 13, 0.93, 0.93, 0.96),     -- category (group head)
+  navSub    = Font("LaifUIFontNavSub", 12, 0.74, 0.74, 0.79),  -- page below a category
+  desc      = Font("LaifUIFontDesc", 11, 0.62, 0.62, 0.67),    -- module description on its card
 }
 LaifUI.FONTS = F
 
@@ -413,14 +414,18 @@ function PageMethods:Header(text)
   return fs
 end
 
+-- opts: indent, height (number or "auto"), font, maxLines (longer text ends in "...").
 function PageMethods:Text(text, opts)
   opts = opts or {}
   local fs = self.content:CreateFontString(nil, "ARTWORK", FONT_MAP[opts.font] or opts.font or F.small)
   fs:SetWidth(Inner(self, opts.indent) - 10)
   fs:SetJustifyH("LEFT")
   fs:SetSpacing(2)
+  if opts.maxLines then fs:SetMaxLines(opts.maxLines) end
   fs:SetText(text or "")
-  Place(self, fs, opts.height or 16, opts.indent)
+  -- height "auto": as tall as the text (measured), plus a little air.
+  local height = opts.height == "auto" and math.max(14, math.ceil(fs:GetStringHeight()) + 6) or opts.height or 16
+  Place(self, fs, height, opts.indent)
   return fs
 end
 
@@ -839,29 +844,44 @@ local function Select(page)
   if page.frame:IsShown() then RefreshPage(page) else page.frame:Show() end
 end
 
+-- Navigation: each category is a group head (larger, bright, a line above it); the
+-- pages that belong to it are listed below it, indented along a thin guide line.
 local NavMethods = {}
 function NavMethods:SetSelected(on)
   self.bar:SetShown(on)
   self.selectedTex:SetShown(on)
-  if on then
-    self.text:SetFontObject(self.sub and F.small or F.white)
-    self.text:SetTextColor(1, 1, 1)
-  else
-    self.text:SetFontObject(self.sub and F.navSub or F.nav)
-  end
+  local font = self.sub and F.navSub or F.nav
+  self.text:SetFontObject(font)
+  -- Same font object either way: set the color explicitly, or white would stay.
+  if on then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(_G[font]:GetTextColor()) end
 end
 
+local NAV_HEAD_H, NAV_SUB_H, NAV_GROUP_GAP = 28, 22, 9
+
 local function BuildNav()
-  local y = 6
-  for _, page in ipairs(pages) do
+  local y = 4
+  for i, page in ipairs(pages) do
     local b = page.navButton
     if not b then
       b = CreateFrame("Button", nil, window.navContent)
       b.sub = (page.navIndent or 0) > 0
       b.selectedTex = b:CreateTexture(nil, "BACKGROUND")
       b.selectedTex:SetAllPoints()
-      b.selectedTex:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.12)
+      b.selectedTex:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.16)
       b.selectedTex:Hide()
+      if b.sub then
+        b.guide = b:CreateTexture(nil, "BORDER")
+        b.guide:SetColorTexture(1, 1, 1, 0.09)
+        b.guide:SetPoint("TOPLEFT", 16, 0)
+        b.guide:SetPoint("BOTTOMLEFT", 16, 0)
+        b.guide:SetWidth(1)
+      else
+        b.sep = b:CreateTexture(nil, "BORDER")
+        b.sep:SetColorTexture(1, 1, 1, 0.07)
+        b.sep:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 8, NAV_GROUP_GAP / 2)
+        b.sep:SetPoint("BOTTOMRIGHT", b, "TOPRIGHT", -4, NAV_GROUP_GAP / 2)
+        b.sep:SetHeight(1)
+      end
       b.bar = b:CreateTexture(nil, "ARTWORK")
       b.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
       b.bar:SetPoint("TOPLEFT")
@@ -872,7 +892,7 @@ local function BuildNav()
       hl:SetAllPoints()
       hl:SetColorTexture(1, 1, 1, 0.05)
       b.text = b:CreateFontString(nil, "ARTWORK", b.sub and F.navSub or F.nav)
-      b.text:SetPoint("LEFT", b.sub and 28 or 14, 0)
+      b.text:SetPoint("LEFT", b.sub and 26 or 12, 0)
       b.text:SetPoint("RIGHT", -6, 0)
       b.text:SetJustifyH("LEFT")
       b.text:SetWordWrap(false)
@@ -881,11 +901,12 @@ local function BuildNav()
       b:SetScript("OnClick", function() Select(page) end)
       page.navButton = b
     end
-    if not b.sub and y > 6 then y = y + 6 end  -- a little air above each category
+    if b.sep then b.sep:SetShown(i > 1) end
+    if not b.sub and i > 1 then y = y + NAV_GROUP_GAP end  -- air and a line above each category
     b:ClearAllPoints()
-    b:SetSize(NAV_WIDTH - 12, b.sub and 21 or 26)
+    b:SetSize(NAV_WIDTH - 12, b.sub and NAV_SUB_H or NAV_HEAD_H)
     b:SetPoint("TOPLEFT", window.navContent, "TOPLEFT", 0, -y)
-    y = y + (b.sub and 21 or 26)
+    y = y + (b.sub and NAV_SUB_H or NAV_HEAD_H)
   end
   window.navContent:SetSize(NAV_WIDTH - 12, y + 6)
 end

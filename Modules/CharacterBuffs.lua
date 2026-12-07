@@ -180,7 +180,8 @@ local function Render()
     local shown, shownAura = {}, {}
     local function Add(e)
       shown[e.spell] = true
-      if e.aura then shownAura[e.aura] = true end
+      -- The Cooldown Manager's aura instance can be secret (PvP): still fine for its timer.
+      if Readable(e.aura) then shownAura[e.aura] = true end
       e.group = tracked[e.spell]
       list[#list + 1] = e
     end

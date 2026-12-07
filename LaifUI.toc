@@ -4,7 +4,7 @@
 ## Notes: Laif's interface customizations. Settings: /laifui
 ## Notes-deDE: Laifs Interface-Anpassungen. Einstellungen: /laifui
 ## Author: Laifo - the Boss - Heffernan
-## Version: 1.28.0
+## Version: 1.29.0
 ## SavedVariables: LaifUIDB, LaifUIItemLevels
 ## IconTexture: Interface\AddOns\LaifUI\Media\LaifUI
 
@@ -17,6 +17,7 @@ Locales\enUS.lua
 Locales\deDE.lua
 Pages.lua
 Core.lua
+Docs.lua
 Modules\ErrorLog.lua
 Modules\DamageMeterReskin.lua
 Modules\ChatReskin.lua
@@ -50,7 +51,7 @@ Modules\LossOfControl.lua
 Modules\CharacterBuffs.lua
 Modules\CooldownPulse.lua
 Modules\ClassReminders.lua
-Modules\DebuffBlacklist.lua
+Modules\ImportantDebuffs.lua
 Modules\QueueTimer.lua
 Modules\KeyTimer.lua
 Modules\GroupFinderInfo.lua

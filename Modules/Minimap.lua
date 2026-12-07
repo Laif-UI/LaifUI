@@ -23,7 +23,8 @@ local CORNER_GAP = 2         -- calendar / tracking: gap between the two icons i
 local FONT_SIZE = 10         -- coordinates
 local ZONE_FONT_SIZE = 12    -- zone name
 local ZONE_WIDTH = 180       -- zone name: room for the difficulty after it (Blizzard: 130)
-local CLOCK_GAP = 1          -- coordinates: px above the clock
+local DIFF_GAP = 1           -- difficulty line: px below the zone name (and coordinates above the clock)
+local DIGIT_GAP = 4          -- coordinates: extra px (digits fill their line more than letters do)
 
 -- Instance difficulty (GetInstanceInfo difficultyID) -> short text after the zone name.
 local DIFFICULTY = {
@@ -104,11 +105,20 @@ local function SetIconsHidden(hide)
   end
 end
 
--- Clock: yellow while calendar invites are pending (the calendar icon would flash).
+-- Clock and coordinates in the zone name's color (Blizzard colors it by the zone's PvP
+-- type: sanctuary, contested, ...).
+local function ZoneColor()
+  if MinimapZoneText then return MinimapZoneText:GetTextColor() end
+  return 1, 1, 1
+end
+
+-- Clock: yellow while calendar invites are pending (the calendar icon would flash),
+-- else in the zone name's color when it is on the map's edge.
 local function UpdateInvites()
   if not TimeManagerClockTicker then return end
   local pending = iconsHidden and C_Calendar and C_Calendar.GetNumPendingInvites and C_Calendar.GetNumPendingInvites() or 0
   if pending > 0 then TimeManagerClockTicker:SetTextColor(1, 0.82, 0)
+  elseif iconsHidden then TimeManagerClockTicker:SetTextColor(ZoneColor())
   else TimeManagerClockTicker:SetTextColor(1, 1, 1) end
 end
 
@@ -126,8 +136,12 @@ local function HookClicks()
       original(self, button, ...)
     end
   end)
-  -- Map: right click = tracking menu.
+  -- Map: right click = tracking menu, middle click = calendar.
   Minimap:HookScript("OnMouseUp", function(_, button)
+    if iconsHidden and button == "MiddleButton" and ToggleCalendar then
+      ToggleCalendar()
+      return
+    end
     local tracking = MinimapCluster and MinimapCluster.Tracking
     if iconsHidden and button == "RightButton" and tracking and tracking.Button and tracking.Button.OpenMenu then
       tracking.Button:OpenMenu()
@@ -152,7 +166,8 @@ local function Frames()
   return cluster, container, container.PlayerCoords or cluster.PlayerCoords
 end
 
--- Zone name + difficulty, e.g. "Liberation of Undermine (HC)". Blizzard sets the zone
+-- Zone name + difficulty: on a line below the name when the name is in the map, else
+-- after it, e.g. "Liberation of Undermine (HC)". Blizzard sets the zone
 -- name in Minimap_Update (post-hooked); without our option its text stays untouched.
 local function DifficultyTag()
   if not IsInInstance() then return nil end
@@ -180,10 +195,66 @@ local function FitZoneHitRect()
   zone:SetHitRectInsets(inset, inset, 0, 0)
 end
 
+-- With the zone name in the map: the difficulty on its own line below the name.
+local diffText
+local function DifficultyLine(tag)
+  if not tag then
+    if diffText then diffText:Hide() end
+    return
+  end
+  if not diffText then
+    diffText = MinimapCluster.ZoneTextButton:CreateFontString(nil, "OVERLAY")
+    diffText:SetPoint("TOP", MinimapZoneText, "BOTTOM", 0, -DIFF_GAP)
+  end
+  local file = MinimapZoneText:GetFont()
+  diffText:SetFont(file or STANDARD_TEXT_FONT, FONT_SIZE, "OUTLINE")
+  diffText:SetTextColor(MinimapZoneText:GetTextColor())
+  diffText:SetText(tag)
+  diffText:Show()
+end
+
+local coordsColor  -- Blizzard's color of the coordinates (to restore)
+
+-- Coordinates: only visible while the mouse is over the map (checked a few times a
+-- second, so icons on the map don't count as leaving it).
+local hoverFrame
+local function WatchHover(text, on)
+  if not on then
+    if hoverFrame then hoverFrame:Hide() end
+    text:SetAlpha(1)
+    return
+  end
+  if not hoverFrame then
+    hoverFrame = CreateFrame("Frame")
+    local elapsed = 0
+    hoverFrame:SetScript("OnUpdate", function(self, dt)
+      elapsed = elapsed + dt
+      if elapsed < 0.05 then return end
+      elapsed = 0
+      self.text:SetAlpha(Minimap:IsMouseOver() and 1 or 0)
+    end)
+  end
+  hoverFrame.text = text
+  text:SetAlpha(Minimap:IsMouseOver() and 1 or 0)
+  hoverFrame:Show()
+end
+
+local function ColorCoords()
+  local _, _, coords = Frames()
+  local text = coords and coords.CoordText
+  if not (text and text.GetTextColor) then return end
+  if not coordsColor then coordsColor = { text:GetTextColor() } end
+  if Opt("coords") then text:SetTextColor(ZoneColor()) else text:SetTextColor(unpack(coordsColor)) end
+  WatchHover(text, Opt("coords"))
+end
+
 local zoneTagged = false
 local function UpdateZoneText()
   if not MinimapZoneText then return end
   local tag = Opt("difficulty") and DifficultyTag()
+  local below = tag and Opt("header") and MinimapCluster and MinimapCluster.ZoneTextButton
+  DifficultyLine(below and tag or nil)
+  if below then tag = nil end
   if tag then
     local zone = GetMinimapZoneText()
     if type(zone) == "string" and not (issecretvalue and issecretvalue(zone)) then
@@ -195,45 +266,60 @@ local function UpdateZoneText()
     MinimapZoneText:SetText(GetMinimapZoneText())
   end
   FitZoneHitRect()
+  UpdateInvites()
+  ColorCoords()
 end
 
--- Coordinates above the clock: the same line spacing the clock above the coordinates
--- had (1.27.0 and older). The texts don't sit in the middle of their frames, so that
--- spacing depends on where each text sits; measured once both are visible (screen px).
-local textOffset  -- clock text bottom - clock center, minus coords text bottom - coords bottom
+-- Coordinates above the clock, as close as the difficulty line below the zone name:
+-- the same gap between the visible texts (screen px). The texts don't sit at the bottom
+-- of their frames, so where the coordinates' text sits in its frame is measured once
+-- they are visible (instances have none).
+local coordsTextOffset  -- coords text bottom - coords frame bottom (in the coords frame's units)
 
-local function ScreenBottom(r)
-  local b = r and r:GetBottom()
-  return b and b * r:GetEffectiveScale()
+local function TextTop(fs)
+  local _, y = fs:GetCenter()
+  return y and (y + fs:GetStringHeight() / 2) * fs:GetEffectiveScale()
 end
 
 local Layout
 local shownHooked = false
+local placeRetries = 0
 
 local function PlaceCoordsAboveClock(coords)
-  local clock, ticker = TimeManagerClockButton, TimeManagerClockTicker
+  local ticker, text = TimeManagerClockTicker, coords.CoordText
   if not shownHooked then
-    -- No coordinates in instances: measure when they show up again.
     shownHooked = true
-    coords:HookScript("OnShow", function() if not textOffset and Layout then C_Timer.After(0, Layout) end end)
+    coords:HookScript("OnShow", function() if not coordsTextOffset and Layout then C_Timer.After(0, Layout) end end)
   end
-  if not textOffset and clock and ticker and coords:IsVisible() and clock:IsVisible() then
-    local cb, tb = ScreenBottom(coords), ScreenBottom(coords.CoordText)
-    local _, cy = clock:GetCenter()
-    local kb = ScreenBottom(ticker)
-    if cb and tb and cy and kb then
-      textOffset = (kb - cy * clock:GetEffectiveScale()) - (tb - cb)
+  if not coordsTextOffset and text and coords:IsVisible() then
+    local _, ty = text:GetCenter()
+    local cb = coords:GetBottom()
+    if ty and cb then
+      coordsTextOffset = ((ty - text:GetStringHeight() / 2) * text:GetEffectiveScale() - cb * coords:GetEffectiveScale())
+        / coords:GetEffectiveScale()
     end
   end
-  -- Old: coords bottom at C, clock center at C + FONT_SIZE + CLOCK_GAP + (FONT_SIZE + 4) / 2.
-  -- Now the clock center is at C + (FONT_SIZE + 4) / 2; coords bottom so that the distance
-  -- between the two text lines stays the same.
-  local ke = clock and clock:GetEffectiveScale() or 1
+  -- Gap between the zone name's text and the difficulty line's text.
+  -- (The zone name can be secret in instances: then without the text's own margin.)
+  local zs = MinimapZoneText:GetEffectiveScale()
+  local zoneH, textH = MinimapZoneText:GetHeight(), MinimapZoneText:GetStringHeight()
+  local margin = 0
+  if not (issecretvalue and (issecretvalue(zoneH) or issecretvalue(textH))) then margin = (zoneH - textH) / 2 end
+  local gap = (margin + DIFF_GAP + DIGIT_GAP) * zs
+  local clockTop = ticker and TextTop(ticker)
+  local mb = Minimap:GetBottom()
+  if not (clockTop and mb) then
+    -- Not laid out yet (login, clock just loaded): a place above the clock's line for
+    -- now, and try again (10 frames, then 10 times once a second; the clock may be off).
+    coords:ClearAllPoints()
+    coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, COORDS_OFFSET + FONT_SIZE + DIGIT_GAP)
+    placeRetries = placeRetries + 1
+    if Layout and placeRetries <= 20 then C_Timer.After(placeRetries <= 10 and 0 or 1, Layout) end
+    return
+  end
+  placeRetries = 0
   local ce = coords:GetEffectiveScale()
-  local half = (FONT_SIZE + 4) / 2
-  local oldClock = COORDS_OFFSET + FONT_SIZE + CLOCK_GAP + half
-  local spacing = oldClock * ke + (textOffset or 0) - COORDS_OFFSET * ce   -- old, screen px
-  local y = (spacing + (COORDS_OFFSET + half) * ke + (textOffset or 0)) / ce
+  local y = (clockTop + gap - mb * Minimap:GetEffectiveScale()) / ce - (coordsTextOffset or 0)
   coords:ClearAllPoints()
   coords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, y)
 end
@@ -299,7 +385,7 @@ local function DoLayout()
     SetIconsHidden(true)
     Place(cluster.IndicatorFrame, scale, "TOPRIGHT", Minimap, "TOPRIGHT", 0, 0)
     -- Centered on its text line (the button is taller than the text).
-    Place(TimeManagerClockButton, scale, "CENTER", Minimap, "BOTTOM", 0, COORDS_OFFSET + (FONT_SIZE + 4) / 2)
+    Place(TimeManagerClockButton, scale, "CENTER", Minimap, "BOTTOM", 0, COORDS_OFFSET + (FONT_SIZE + 4) / 2 - 1)
     HookClicks()
     -- Addon compartment: gone (invisible and not clickable).
     if AddonCompartmentFrame then

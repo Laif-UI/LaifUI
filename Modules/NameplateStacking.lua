@@ -147,7 +147,7 @@ end
 
 LaifUI.RegisterModule({
   key      = MODULE,
-  category = "interface",
+  category = "frames",
   label    = L["NPS_LABEL"],
   tooltip  = L["NPS_TOOLTIP"],
   default  = true,

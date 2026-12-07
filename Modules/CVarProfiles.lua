@@ -2,10 +2,11 @@ local addonName, ns = ...
 local L = ns.L
 
 -- Recommended game settings: WoW CVars with a PvE and a PvP profile.
--- * Profile: PvE in dungeons, raids and scenarios (delves), PvP everywhere else (open
---   world, arenas, battlegrounds). Each time a profile is loaded a chat line says so.
---   Values that differ between the profiles are set when the profile changes (loading
---   screen); the others once per character, so own later changes stay.
+-- * Profile: PvP in arenas and battlegrounds and in the open world with War Mode on,
+--   PvE everywhere else (dungeons, raids, delves, open world without War Mode). Each
+--   time a profile is loaded a chat line says so. Values that differ between the
+--   profiles are set when the profile changes (loading screen, War Mode switched); the
+--   others once per character, so own later changes stay.
 -- * Backup: before the first change on a character its values are saved: character CVars
 --   per character, account CVars once. Turning the module off only stops it; "Reset"
 --   restores the saved values (other characters at their next login) and turns it off.
@@ -121,12 +122,14 @@ local function Set(e, value)
   end
 end
 
--- PvE only in PvE instances; the open world counts as PvP.
-local PVE_INSTANCES = { party = true, raid = true, scenario = true }
+-- PvP in PvP instances and in the open world with War Mode on; PvE everywhere else.
+local PVP_INSTANCES = { arena = true, pvp = true }
 
 local function Profile()
-  local _, instanceType = IsInInstance()
-  return PVE_INSTANCES[instanceType] and "pve" or "pvp"
+  local inInstance, instanceType = IsInInstance()
+  if PVP_INSTANCES[instanceType] then return "pvp" end
+  if not inInstance and C_PvP and C_PvP.IsWarModeActive and C_PvP.IsWarModeActive() then return "pvp" end
+  return "pve"
 end
 
 -------------------------------------------------------------------------------
@@ -459,9 +462,14 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("UPDATE_BINDINGS")
+events:RegisterEvent("WAR_MODE_STATUS_UPDATE")
+events:RegisterUnitEvent("PLAYER_FLAGS_CHANGED", "player")
 events:SetScript("OnEvent", function(_, event)
   if event == "PLAYER_ENTERING_WORLD" then
     Update()
+  elseif event == "WAR_MODE_STATUS_UPDATE" or event == "PLAYER_FLAGS_CHANGED" then
+    -- War Mode switched (in a city): the profile can change without a loading screen.
+    if IsLoggedIn() and enabled and Profile() ~= applied then Update() end
   elseif event == "PLAYER_REGEN_ENABLED" then
     if pending then Update() end
   elseif event == "UPDATE_BINDINGS" then

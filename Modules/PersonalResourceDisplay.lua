@@ -423,7 +423,7 @@ page:Slider(L["PRD_OPT_FONT_SIZE"], nil, 8, 24, 1, get, set, { format = "%d", en
 
 LaifUI.RegisterModule({
   key      = MODULE,
-  category = "interface",
+  category = "frames",
   label    = L["PRD_LABEL"],
   tooltip  = L["PRD_TOOLTIP"],
   default  = true,

@@ -280,7 +280,7 @@ page:OnRefresh(function() missing:SetText(Supported() and "" or L["ABC_MISSING"]
 
 LaifUI.RegisterModule({
   key      = MODULE,
-  category = "interface",
+  category = "frames",
   label    = L["ABC_LABEL"],
   tooltip  = L["ABC_TOOLTIP"],
   default  = true,

@@ -24,7 +24,7 @@ local MODULE = "groupSort"
 
 local DEFAULTS = {
   arena   = "top",
-  dungeon = "top",
+  dungeon = "tank",
   world   = "off",
   others  = "role",
   macros  = true,
@@ -171,6 +171,16 @@ local function Order()
   end
   local units = {}
   for _, o in ipairs(others) do units[#units + 1] = o.unit end
+  if mode == "tank" then
+    -- Tank(s) first, then you, then the rest (you first if you tank).
+    local tanks, rest = {}, {}
+    for _, unit in ipairs(units) do
+      if Role(unit) == "TANK" then tanks[#tanks + 1] = unit else rest[#rest + 1] = unit end
+    end
+    if Role("player") == "TANK" then table.insert(tanks, 1, "player") else tanks[#tanks + 1] = "player" end
+    for _, unit in ipairs(rest) do tanks[#tanks + 1] = unit end
+    return tanks
+  end
   local at = 1
   if mode == "bottom" then
     at = #units + 1
@@ -380,14 +390,22 @@ local function Schedule()
   C_Timer.After(0.1, Update)
 end
 
+-- Blizzard just put its frames back in its order (e.g. a pet gone when someone died):
+-- sort again right away, in the same frame, so the switch is never drawn; macros and
+-- inspecting follow a moment later.
+local function Relaid()
+  if enabled then SortFrames() end
+  Schedule()
+end
+
 local hookedParty = false
 local function HookParty()
   if hookedParty or not CompactPartyFrame then return end
   hookedParty = true
   -- RefreshMembers: new units (calls Blizzard's layout itself); UpdateLayout: other layout
   -- changes (Edit Mode settings ...).
-  hooksecurefunc(CompactPartyFrame, "RefreshMembers", Schedule)
-  hooksecurefunc(CompactPartyFrame, "UpdateLayout", Schedule)
+  hooksecurefunc(CompactPartyFrame, "RefreshMembers", Relaid)
+  hooksecurefunc(CompactPartyFrame, "UpdateLayout", Relaid)
 end
 if CompactPartyFrame_Generate then
   hooksecurefunc("CompactPartyFrame_Generate", function()
@@ -447,6 +465,7 @@ end
 local PLAYER_CHOICES = {
   { value = "off",    text = L["GS_OFF"] },
   { value = "top",    text = L["GS_TOP"] },
+  { value = "tank",   text = L["GS_TANK_TOP"] },
   { value = "middle", text = L["GS_MIDDLE"] },
   { value = "bottom", text = L["GS_BOTTOM"] },
 }
@@ -499,7 +518,7 @@ end)
 
 LaifUI.RegisterModule({
   key      = MODULE,
-  category = "interface",
+  category = "frames",
   label    = L["GS_LABEL"],
   tooltip  = L["GS_TOOLTIP"],
   default  = true,

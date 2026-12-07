@@ -11,7 +11,8 @@ local L = ns.L
 -- * Hides the button bar next to the chat (channels button, chat menu button, voice
 --   mute / deafen buttons, the bar of every chat window).
 -- * Short channel names: "[Party]" -> "P", "[Party Leader]" -> "PL", "[2. Trade]" -> "2" ...
--- * 24-hour timestamps without colon: "1345" instead of "01:45".
+-- * Names without realm: "[Charx-Blackrock]" -> "[Charx]" (the tooltip still shows it).
+-- * No timestamps.
 -- Textures are only set to alpha 0 (Blizzard switches them with Show/Hide), buttons are
 -- hidden; Blizzard's fade functions are only post-hooked. No Blizzard code or data is
 -- replaced, so nothing is tainted.
@@ -196,17 +197,30 @@ local function ShortChannel(link, target, text)
   return link .. short .. "|h"
 end
 
+-- Names without realm: only the shown text of a player link changes ("Charx-Blackrock" ->
+-- "Charx", also inside its class color); the link itself keeps the realm, so whisper,
+-- invite and the tooltip still work.
+local PLAYER_LINK = "(|Hplayer:[^|]*|h)(.-)(|h)"
+local function WithoutRealm(link, text, close)
+  return link .. text:gsub("%-[^|%]]+", "") .. close
+end
+
 local hookedFrames = {}
 local function HookChannels(chatFrame)
   if not chatFrame or hookedFrames[chatFrame] or not chatFrame.historyBuffer then return end
   hookedFrames[chatFrame] = true
   hooksecurefunc(chatFrame, "AddMessage", function(self, message)
-    if not Opt("shortChannels") or type(message) ~= "string" or issecretvalue(message) then return end
-    if not message:find("|Hchannel:", 1, true) then return end
+    local channels, realms = Opt("shortChannels"), Opt("noRealms")
+    if not (channels or realms) or type(message) ~= "string" or issecretvalue(message) then return end
+    channels = channels and message:find("|Hchannel:", 1, true)
+    realms = realms and message:find("|Hplayer:", 1, true)
+    if not (channels or realms) then return end
     local entry = self.historyBuffer:GetEntryAtIndex(1)  -- the newest line
     if not entry or entry.message ~= message then return end
-    local changed, n = message:gsub(CHANNEL_LINK, ShortChannel)
-    if n > 0 and changed ~= message then
+    local changed = message
+    if channels then changed = changed:gsub(CHANNEL_LINK, ShortChannel) end
+    if realms then changed = changed:gsub(PLAYER_LINK, WithoutRealm) end
+    if changed ~= message then
       entry.message = changed
       self:MarkDisplayDirty()
     end
@@ -214,22 +228,31 @@ local function HookChannels(chatFrame)
 end
 
 -------------------------------------------------------------------------------
--- 24-hour timestamps "1345": Blizzard's own timestamp setting (the CVar its chat code
--- reads) gets this format; the player's choice is saved and put back when turned off.
--- Only while timestamps are on at all.
+-- No timestamps: Blizzard's own timestamp setting (the CVar its chat code reads, so it
+-- also works in instances) is set to "none"; the player's choice is saved and put back
+-- when turned off.
 -------------------------------------------------------------------------------
 local TIMESTAMP_CVAR = "showTimestamps"
-local TIMESTAMP_FORMAT = "%H%M "
+local OFF = "none"
 
 local function UpdateTimestamps()
+  -- 1.28.0 had "timestamps" (24 h format): who had turned it off wanted Blizzard's own.
+  if LaifUIDB["chatReskin.timestamps"] ~= nil then
+    if LaifUIDB["chatReskin.timestamps"] == false and LaifUIDB["chatReskin.noTimestamps"] == nil then
+      LaifUIDB["chatReskin.noTimestamps"] = false
+    end
+    LaifUIDB["chatReskin.timestamps"] = nil
+  end
   local current = GetCVar(TIMESTAMP_CVAR)
   if current == nil then return end
-  if Opt("timestamps") then
-    if current == "none" or current == TIMESTAMP_FORMAT then return end
-    LaifUIDB.chatTimestampOriginal = current
-    SetCVar(TIMESTAMP_CVAR, TIMESTAMP_FORMAT)
+  if Opt("noTimestamps") then
+    if current == OFF then return end
+    -- The player's format is saved; the "1345" format of 1.28.0 is not theirs (their
+    -- choice saved back then stays).
+    if current ~= "%H%M " or not LaifUIDB.chatTimestampOriginal then LaifUIDB.chatTimestampOriginal = current end
+    SetCVar(TIMESTAMP_CVAR, OFF)
   elseif LaifUIDB.chatTimestampOriginal then
-    if current == TIMESTAMP_FORMAT then SetCVar(TIMESTAMP_CVAR, LaifUIDB.chatTimestampOriginal) end
+    if current == OFF then SetCVar(TIMESTAMP_CVAR, LaifUIDB.chatTimestampOriginal) end
     LaifUIDB.chatTimestampOriginal = nil
   end
 end
@@ -352,7 +375,8 @@ LaifUI.RegisterModule({
     { key = "socialButton", label = L["CHAT_OPT_SOCIAL"],  tooltip = L["CHAT_OPT_SOCIAL_TIP"],  default = true },
     { key = "buttonBar",    label = L["CHAT_OPT_BAR"],     tooltip = L["CHAT_OPT_BAR_TIP"],     default = true },
     { key = "shortChannels", label = L["CHAT_OPT_CHANNELS"], tooltip = L["CHAT_OPT_CHANNELS_TIP"], default = true },
-    { key = "timestamps",   label = L["CHAT_OPT_TIME"],    tooltip = L["CHAT_OPT_TIME_TIP"],    default = true },
+    { key = "noRealms",     label = L["CHAT_OPT_REALMS"],  tooltip = L["CHAT_OPT_REALMS_TIP"],  default = true },
+    { key = "noTimestamps", label = L["CHAT_OPT_TIME"],    tooltip = L["CHAT_OPT_TIME_TIP"],    default = true },
     { key = "bubbles",      label = L["CHAT_OPT_BUBBLES"], tooltip = L["CHAT_OPT_BUBBLES_TIP"], default = true },
   },
   OnOptionChanged = function() if enabled then ApplyAll() end end,

@@ -13,8 +13,9 @@ local L = ns.L
 
 local modules, moduleByKey = {}, {}
 
+-- Chat messages of Laif UI, marked with its name in its blue.
 function LaifUI.Print(msg)
-  DEFAULT_CHAT_FRAME:AddMessage(msg)
+  DEFAULT_CHAT_FRAME:AddMessage(L["ADDON_NAME_COLORED"] .. ": " .. tostring(msg))
 end
 
 -- Upgrade track of gear from a tooltip line ("Upgrade Level: Hero 2/6") as its first
@@ -281,11 +282,18 @@ end
 local CATEGORIES = {
   { key = "general",   label = "CAT_GENERAL" },
   { key = "interface", label = "CAT_INTERFACE" },
+  { key = "frames",    label = "CAT_FRAMES" },
   { key = "combat",    label = "CAT_COMBAT" },
   { key = "dungeons",  label = "CAT_DUNGEONS" },
   { key = "pvp",       label = "CAT_PVP" },
   { key = "character", label = "CAT_CHARACTER" },
 }
+
+LaifUI.CATEGORIES = CATEGORIES
+LaifUI.categoryPages = {}  -- category key -> its page
+
+-- Registered modules in registration order (read by the documentation page).
+function LaifUI.GetModules() return modules end
 
 -- A module that errors must not stop the others: the error is reported, the rest runs.
 local function ApplyModule(def, enabled)
@@ -298,8 +306,9 @@ LaifUI.mainPage = mainPage
 mainPage.navTitle = L["CAT_GENERAL"]  -- navigation: "General" below the "Laif UI" heading
 mainPage.heading:SetText(L["CAT_GENERAL"])
 
--- One card per module: its switch (name), a link to its own page if it has one, then
--- its options. Buttons of one module sit side by side in one row.
+-- One card per module: its switch (name) with a "?" (its entry in the documentation)
+-- and a link to its own page if it has one, a short description below, then its
+-- options. Buttons of one module sit side by side in one row.
 local function AddModuleRows(page, def)
   page:BeginCard()
   local row = page:Check(def.label, def.tooltip,
@@ -310,10 +319,19 @@ local function AddModuleRows(page, def)
       if def.page then def.page:Refresh() end
     end,
     { title = true, tipTitle = def.label })
+  local help = LaifUI.CreateButton(row, "?", 22, 20, L["DOC_OPEN_TIP"])
+  help.tipTitle = L["DOC_TITLE"]
+  help:SetScript("OnClick", function() LaifUI.OpenDocs(def.key) end)
   if def.page then
     local link = LaifUI.CreateButton(row, L["SETTINGS_LINK"], nil, 20)
     link:SetPoint("RIGHT", 0, 0)
     link:SetScript("OnClick", function() LaifUI.OpenPage(def.page) end)
+    help:SetPoint("RIGHT", link, "LEFT", -6, 0)
+  else
+    help:SetPoint("RIGHT", 0, 0)
+  end
+  if def.tooltip then
+    page:Text(def.tooltip, { font = LaifUI.FONTS.desc, indent = 0, maxLines = 2, height = "auto" })
   end
   local function ModuleOn() return LaifUI.IsEnabled(def.key) end
   local function Changed(opt)
@@ -351,6 +369,11 @@ local function BuildOptions()
   LaifUI.version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"
   mainPage.subtitle:SetText("v" .. LaifUI.version)
 
+  -- Welcome line with the way to the documentation, above the modules of "General".
+  mainPage:Text(L["MAIN_INTRO"], { font = LaifUI.FONTS.normal, height = "auto" })
+  mainPage:Buttons({ { text = L["DOC_OPEN"], onClick = function() LaifUI.OpenDocs() end } })
+  mainPage:Space(8)
+
   local byCategory = {}
   local known = {}
   for _, cat in ipairs(CATEGORIES) do known[cat.key] = true end
@@ -366,6 +389,7 @@ local function BuildOptions()
     if list then
       local page = cat.key == "general" and mainPage or LaifUI.CreatePage(L[cat.label])
       page.navGroup, page.navIndent = cat.key, 0
+      LaifUI.categoryPages[cat.key] = page
       order[#order + 1] = cat.key
       for _, def in ipairs(list) do
         AddModuleRows(page, def)
@@ -373,6 +397,8 @@ local function BuildOptions()
       end
     end
   end
+  LaifUI.BuildDocs()
+  order[#order + 1] = "help"  -- documentation last
   LaifUI.SortPages(order)
 
   -- The settings live in an own window (Pages.lua). Esc > Options > AddOns only shows
